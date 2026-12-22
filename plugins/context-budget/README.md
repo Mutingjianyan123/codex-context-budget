@@ -1,6 +1,6 @@
-# Context Budget（Codex 插件 · v0.1.0）
+# Context Budget（Codex 插件 · v0.2.0）
 
-给 Codex 用的「上下文节流」第一版插件：一个按需披露的 skill + 三个轻量 hooks + 一个统计脚本 + 一份六段压缩提示词。
+给 Codex 用的「上下文节流」插件：一个按需披露的 skill + 三个轻量 hooks + 一个统计脚本 + 一份六段压缩提示词。v0.2.0 修复了 >4MB 工具输出被截断导致统计失真的 bug，并校准了文档/配置口径。
 
 ## 包内容
 
@@ -47,7 +47,9 @@ codex plugin add context-budget@context-budget-local
 **安装后两步（必做）**
 
 1. 打开 `/hooks`，审阅并信任 Context Budget 的三个 hook（插件 hook 同样走信任审核；改动脚本后要重新信任）。
-2. 运行 `python3 scripts/install.py` 复制压缩提示词，然后按打印的提示把 `config/config.toml.example` 里你要的 key 合并到 `~/.codex/config.toml`（至少：`tool_output_token_limit = 6000` 与 `experimental_compact_prompt_file`）。
+2. 运行 `python3 scripts/install.py` 复制压缩提示词，然后按打印的提示把 `config/config.toml.example` 里你要的 key 合并到 `~/.codex/config.toml`（至少：`tool_output_token_limit = 6000` 与 `experimental_compact_prompt_file`；压缩阈值按窗口 65%–70% 设：272k 窗口约 170000–190000，1M 窗口约 650000–700000）。
+
+> **升级提示（v0.1.0 → v0.2.0）**：hook 脚本有改动，升级后请重新执行 `/hooks` 并信任三个 hook；如果 `report.py` 显示 0 次或报告为空，先重跑 `/hooks`。
 
 ## 怎么用
 
@@ -62,9 +64,13 @@ codex plugin add context-budget@context-budget-local
 python3 tests/selftest.py     # 应输出 ALL PASS
 ```
 
-## 说明与边界（v0.1）
+## 说明与边界（v0.2）
 
+- **职责边界**：`PostToolUse` 只记账，**不截断、不回写工具输出**。真正限制/节省上下文的是 `tool_output_token_limit`、`project_doc_max_bytes` 以及 skill 的渐进披露 / 落盘规则；只装 hook 不会自动省 token。
 - hook 输入/输出按 Codex hooks 的通用约定编写（stdin JSON；`SessionStart` 的 stdout 作为 developer context 注入），对字段缺失/异常做了容错；不同 Codex 版本字段若有差异，脚本只会「少记一点」，不会报错或阻塞。
-- `PostToolUse` 只记日志、不向上下文输出任何内容（零 token 成本）。
+- **v0.2.0 修复**：`read_stdin_json` 改为分块读取、默认上限 64MB（原 4MB 会在 JSON 中途截断，导致解析失败并退化成 `chars=2`）。现在解析失败返回 `{"_parse_error": true, "_bytes": n, "_truncated": bool}`，`PostToolUse` 记 `tool_use_parse_error` 而不是伪造工具调用；告警只写 stderr，stdout 仍为 0 字节。
+- `PostToolUse` 只记日志、不向上下文输出任何内容（零 token 成本）；`SessionStart(compact)` 清单 164 字符 ≈ 113 token（`o200k_base`）。
+- `.gitattributes` 固定 `*.py` / `*.json` / `*.md` / `*.toml` 为 LF，避免 Windows `core.autocrlf=true` 下 clone 后 hook 内容哈希变化、反复要求 `/hooks` 重新信任。
 - 本版不包含 `on_mcp_tool_result`（那是 Codex 扩展 API，不是 `hooks.json` 事件）——MCP 输出请用 `config.toml` 里每个工具的 `output_token_limit` 收口。
 - 插件不修改你的 `config.toml`，所有模型/压缩阈值配置需手动合并。
+- 自测 `tests/selftest.py`：20/20 通过（含 >4MB payload、坏 JSON、CRLF、`.gitattributes`、report 行数）。

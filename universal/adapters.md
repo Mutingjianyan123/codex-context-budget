@@ -12,6 +12,12 @@
 | **任意 AI 聊天窗口**（ChatGPT / Claude / Gemini / Kimi / 通义 / 文心…） | 新对话第一条消息粘贴 `universal/system-prompt.md`，或粘进「自定义指令 / Custom Instructions / Project 指令」 |
 | **API / 自建 Agent** | 把 `universal/system-prompt.md` 放进 system prompt；支持 skills 目录的框架直接放 `universal/` |
 
+## 常驻成本最低的用法（推荐）
+
+- **常驻只贴** `universal/system-prompt.md`（o200k_base 实测 323 token）。
+- 触发上下文节流时，再按需加载 `SKILL.md`（607 token）+ 至多 1 份 reference（403–516 token），不要一次读全 7 个文件。
+- 相比“每次触发先加载 SKILL.md”，常驻 `system-prompt.md` 单次可省约 284 token；相比“SKILL.md + 1 份 reference”一次全读，单次可省最多约 800 token。
+
 ## 只针对 Codex 的额外能力（可选）
 
 `plugins/context-budget/` 里那 3 个 hooks（`PreCompact` / `PostToolUse` / `SessionStart:compact`）与 `scripts/report.py` 是 Codex 插件事件机制的封装；其他 AI 工具没有同名事件，不装也不影响通用规则生效（规则靠 `SKILL.md` / `system-prompt.md` 就能跑）。
