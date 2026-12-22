@@ -18,6 +18,18 @@ def main():
         val = payload.get(key)
         if isinstance(val, (int, float)):
             rec[key] = val
+    try:
+        usage = c.latest_context_tokens(payload.get("transcript_path") or c.find_transcript(payload.get("session_id")))
+        settings = c.load_settings()
+        window = c.context_window(settings)
+        if usage:
+            rec.setdefault("tokens", usage["tokens"])
+            if window:
+                rec.setdefault("context_window", window)
+                rec["percent"] = round(usage["tokens"] * 100.0 / float(window), 2)
+        rec["auto_compact_percent"] = c.auto_compact_percent(settings)
+    except Exception:
+        pass
     c.append_jsonl("events.jsonl", rec)
     return 0
 

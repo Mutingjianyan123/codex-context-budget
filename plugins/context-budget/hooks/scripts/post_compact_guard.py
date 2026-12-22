@@ -2,7 +2,7 @@
 """SessionStart(compact) hook: inject a short post-compaction checklist.
 
 Stdout of a SessionStart hook is added to the model as developer context,
-so this text must stay short (about 110 tokens in o200k_base; 164 chars).
+so this text must stay short (about 110 tokens in o200k_base; 163 chars).
 """
 import os
 import sys
@@ -26,6 +26,10 @@ def main():
             "source": payload.get("source") or payload.get("matcher") or "compact",
         },
     )
+    try:
+        c.reset_auto_state(payload.get("session_id"))
+    except Exception:
+        pass
     sys.stdout.write(CHECKLIST + "\n")
     return 0
 
