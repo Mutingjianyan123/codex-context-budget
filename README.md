@@ -1,25 +1,41 @@
-# codex-context-budget（Codex 插件 · Context Budget v0.1.0）
+# Context Budget（所有 AI 通用 · Codex 插件 v0.1.0）
 
-给 Codex 用的上下文节流插件：一个按需披露的 skill + 3 个零上下文成本的 hooks + 落盘/流式规则 + 六段交接模板。
+给所有 AI 助手用的上下文节流工具包：一套让 AI 只把「结论 + 指针」留在上下文里的规则（`SKILL.md` / 系统提示词），外加给 Codex 的插件封装（3 个零上下文成本 hooks + 报告脚本）与实测基准。
 把「原文」留在磁盘，只让「结论 + 指针」进上下文。**实测 1M token 数据只耗约 90 token 进上下文（省 99.99%）。**
 
+## 支持哪些 AI
+
+| 工具 | 用法 |
+|---|---|
+| OpenAI Codex CLI / ChatGPT 桌面（Codex 模式） | 本仓库当本地 marketplace 安装（`plugins/context-budget/`，带 hooks） |
+| Claude Code | 拷 `universal/` 到 `~/.claude/skills/context-budget/` |
+| Cursor / Windsurf / Cline / Continue | 把 `universal/system-prompt.md` 放进 rules / custom instructions |
+| Gemini CLI | 把 `universal/system-prompt.md` 追加到 `GEMINI.md` |
+| 豆包办公（Doubao Work） | 拷 `universal/SKILL.md` + `references/` 到 `…/DoubaoWork/skills/context-budget/`（本机已实测） |
+| 其他任意 AI 聊天窗口（ChatGPT / Claude / Gemini / Kimi / 通义 / 文心…） | 首条消息粘贴 `universal/system-prompt.md` |
+
+完整安装表见 [universal/adapters.md](universal/adapters.md)。
+
 ```
-codex-context-budget/
-├── .agents/plugins/marketplace.json     # 本地 marketplace 清单（marketplace 名：context-budget-local）
-├── benchmarks/                          # 复现在 README 里测试数据的脚本
-│   ├── gen_bigdata.py                   # 生成 1M-token / 1M-row 合成日志
-│   └── stream_summary.py                # 流式统计（输出仅百字符）
-└── plugins/context-budget/              # 插件本体
-    ├── .codex-plugin/plugin.json        # 插件 manifest
-    ├── skills/context-budget/           # 路由型 skill + 3 份 references
-    ├── hooks/                           # hooks.json + Python 脚本（PreCompact / PostToolUse / SessionStart:compact）
-    ├── scripts/                         # report.py（用量报告）、install.py（装提示词）
-    ├── prompts/compact-6sec.md          # 六段压缩提示词
-    ├── config/config.toml.example       # 推荐配置片段
-    └── tests/selftest.py                # 自测（11 项）
+context-budget/
+├── universal/                           # ★ 所有 AI 通用
+│   ├── SKILL.md                         # 通用 skill（渐进披露：按需只读 1 份 reference）
+│   ├── references/{output,exploration,handoff}.md
+│   ├── prompts/compact-6sec.md          # 六段交接提示词
+│   ├── system-prompt.md                 # 任意聊天 AI 直接粘贴的 6 条规则
+│   └── adapters.md                      # 各平台安装方法
+├── plugins/context-budget/              # Codex 插件版（hooks + report.py + install.py）
+├── .agents/plugins/marketplace.json     # Codex 本地 marketplace 清单
+└── benchmarks/                          # 复现测试数据：gen_bigdata.py / stream_summary.py
 ```
 
-## 三步装好
+## 快速开始
+
+**任意 AI 聊天窗口 / 自定义指令**：复制 [`universal/system-prompt.md`](universal/system-prompt.md) 粘贴即可。
+
+**Claude Code / 豆包 / 其他支持 skills 的工具**：把 `universal/` 整个目录拷到对应 skills 目录。
+
+**Codex（带 hooks 的完整版）**：
 
 ```bash
 cd codex-context-budget
@@ -34,11 +50,9 @@ codex                                  # 在这个目录启动，Codex 会读到
 2. `python3 plugins/context-budget/scripts/install.py` → 复制压缩提示词；
 3. 把 `plugins/context-budget/config/config.toml.example` 里需要的 key 合并进 `~/.codex/config.toml`（改完新开会话生效）。
 
-想在自己的工作台（如豆包办公 / Claude Code）里用同一份 skill，也可以直接把 `plugins/context-budget/skills/context-budget/` 放进技能目录，再把文中 `.codex/tmp/ctx` 落盘路径换成自己环境可写目录即可。
-
 ## 实测数据
 
-测试环境：Windows 11 · PowerShell 7.6.4 · Python 3.13.16 · 上下文窗口 1,000,000 token 的 Codex 桌面端。
+测试环境：Windows 11 · PowerShell 7.6.4 · Python 3.13.16 · 上下文窗口 1,000,000 token 的 Codex 桌面端；另在豆包办公（Doubao Work）本机工作台复测了工具输入上限与流式方案。
 合成数据由 `benchmarks/gen_bigdata.py` 生成，每行 69 字节（`000000,INFO,ok,latency_ms=0,payload=xxx…`）。
 
 | 测试文件 | 行数 | 大小 | 折合 token |
@@ -101,4 +115,4 @@ python3 benchmarks/stream_summary.py bigdata-1m-rows.log
 python3 plugins/context-budget/tests/selftest.py    # ALL PASS（11 项）
 ```
 
-详细说明看 [plugins/context-budget/README.md](plugins/context-budget/README.md)。
+详细说明看 [plugins/context-budget/README.md](plugins/context-budget/README.md) 和 [universal/adapters.md](universal/adapters.md)。
