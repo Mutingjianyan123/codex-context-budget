@@ -1,0 +1,45 @@
+# Context Budget v0.1 — recommended Codex settings
+# Merge into ~/.codex/config.toml (root keys must come BEFORE any [table]).
+# The plugin never edits your config for you. Adjust numbers to your model's window.
+
+# ── Model / reasoning ──────────────────────────────────────────
+# model = "gpt-5.5"                      # keep whatever you already use
+# model_reasoning_effort = "medium"       # light tasks: run a low-effort profile
+model_reasoning_summary = "concise"
+# model_verbosity = "low"                # GPT-5 family only
+
+# ── Context & compaction ───────────────────────────────────────
+# For a ~272k window, compact around 55-60% instead of waiting for the ~90% default.
+# model_context_window = 272000
+# model_auto_compact_token_limit = 150000
+# model_auto_compact_token_limit_scope = "body_after_prefix"
+# model_post_turn_compact_threshold_percent = 70
+# Replace the path below with the absolute path printed by scripts/install.py
+# experimental_compact_prompt_file = "/home/you/.codex/prompts/compact-6sec.md"
+project_doc_max_bytes = 16384
+
+# ── Tool output ────────────────────────────────────────────────
+tool_output_token_limit = 6000
+
+# ── Web search / history ───────────────────────────────────────
+# web_search = "cached"                  # disabled | cached | indexed | live
+
+# ── MCP servers: enable only what this project needs ───────────
+# [mcp_servers.example]
+# command = "npx"
+# args = ["-y", "your-mcp-server"]
+# enabled = true
+# enabled_tools = ["search", "fetch"]
+# [mcp_servers.example.tools.search]
+# output_token_limit = 2048
+# [mcp_servers.example.tools.fetch]
+# output_token_limit = 4096
+
+# ── Subagents ──────────────────────────────────────────────────
+[agents]
+max_threads = 4
+max_depth = 1
+
+# ── Status line ────────────────────────────────────────────────
+[tui]
+status_line = ["model", "context-remaining", "git-branch"]

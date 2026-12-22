@@ -1,0 +1,45 @@
+{
+  "description": "Context Budget v0.1: log compaction events, log tool-output sizes, and re-inject a short checklist after compaction.",
+  "hooks": {
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$PLUGIN_ROOT/hooks/scripts/pre_compact.py\"",
+            "commandWindows": "python \"%PLUGIN_ROOT%\\hooks\\scripts\\pre_compact.py\"",
+            "timeout": 15,
+            "statusMessage": "Context Budget: snapshot before compaction"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$PLUGIN_ROOT/hooks/scripts/post_tool_use.py\"",
+            "commandWindows": "python \"%PLUGIN_ROOT%\\hooks\\scripts\\post_tool_use.py\"",
+            "timeout": 15,
+            "statusMessage": "Context Budget: measuring tool output"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$PLUGIN_ROOT/hooks/scripts/post_compact_guard.py\"",
+            "commandWindows": "python \"%PLUGIN_ROOT%\\hooks\\scripts\\post_compact_guard.py\"",
+            "timeout": 15,
+            "statusMessage": "Context Budget: post-compaction checklist"
+          }
+        ]
+      }
+    ]
+  }
+}
