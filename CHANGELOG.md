@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.3.0 — 2026-12-23
+
+新增 50% 自动压缩能力（Codex 插件 + 所有 AI 通用规则）：
+
+### Added
+- **自动压缩阈值写入**：`scripts/install.py` 自动读取 `config.toml` 的 `model_context_window`，把 `model_auto_compact_token_limit` 设为窗口的 50%（默认 `--auto-compact-percent 50`；1M 窗口 → `500000`，272k 窗口 → `136000`）。修改前备份 `config.toml.bak`，保留 CRLF 与 `[table]` 内原有键；支持 `--context-window` / `--no-config`；同步写 `~/.codex/context-budget/settings.json`。
+- **`hooks/scripts/auto_compact_guard.py`**（注册 `PostToolUse` + `UserPromptSubmit`）：读取会话 transcript 最新 `token_usage_record.payload.usage.total_tokens`，达到 50% 时记 `AutoCompact:trigger`（跨线只记一次，`PostToolUse` stdout 0 字节）；原生阈值已配置在目标线时不额外注入 token；未配置时在 `UserPromptSubmit` 注入一次六段交接兜底提醒。压缩后 `SessionStart(compact)` 重置状态，可再次触发。
+- `PreCompact` 记录当次 `tokens` / `context_window` / `percent` / `auto_compact_percent`。
+- 通用版 `SKILL.md` / `system-prompt.md` / `references/handoff.md` 增加 50% 自动压缩规则（所有 AI 可用：上下文用量达到窗口 50% 时先输出六段交接摘要）。
+- `config/config.toml.example` 改为 v0.3 的 50% 阈值示例（`1M → 500000`；`272k → 136000`）。
+- `tests/selftest.py` 从 20 项扩到 37 项，新增 install 阈值/备份/CRLF 保护、auto-compact 阈值上下、跨线单次记账、原生已配置不注入、兜底只提醒一次、压缩后重置、`PreCompact` 用量百分比。
+
+### Changed
+- `hooks/hooks.json` 描述更新为 v0.3；`PostToolUse` 组内新增 `auto_compact_guard.py`，新增 `UserPromptSubmit` 事件。
+- `plugins/context-budget/.codex-plugin/plugin.json` 版本 `0.2.0` → `0.3.0`，描述同步为 50% auto-compact。
+- 重新测量 `universal/` 7 个文件：6,332 字符 / 3,436 token（`o200k_base`）；仅 `SKILL.md` 1,210 字符 / 673 token（省 80.4%）；`SKILL.md` + 1 份 reference 省 65.4%–68.7%；`system-prompt.md` 576 字符 / 360 token。
+- `universal/adapters.md` 与 `README.md` 的 hook 数量、常驻成本与 token 数据按 v0.3 重测值更新。
+
+### Boundaries
+- Codex hooks 文档没有「直接触发压缩」的输出接口；真正压缩仍由 Codex 原生 `model_auto_compact_token_limit` 执行，本插件负责设置阈值、检测记账与未配置时的兜底提醒，不伪造「hook 直接压缩」。
+- `PostToolUse` 仍只记账、不截断工具输出；stdout 0 字节。
+
 ## v0.2.0 — 2026-12-23
 
 根据独立复测反馈（P0–P3）修复与校准：
