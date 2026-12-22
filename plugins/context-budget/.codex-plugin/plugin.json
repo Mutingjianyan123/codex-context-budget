@@ -1,6 +1,6 @@
 {
   "name": "context-budget",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Keep Codex context lean: progressive-disclosure budget skill, compaction guard hooks, output-spill rules and a 6-section handoff template.",
   "author": {
     "name": "沐汀简言"

@@ -27,6 +27,19 @@ def _measure(value):
 
 def main():
     payload = c.read_stdin_json()
+    if payload.get("_parse_error"):
+        # Do not fall through with an empty payload: that used to be measured as
+        # chars=2 and silently corrupt the stats.
+        c.append_jsonl(
+            "metrics.jsonl",
+            {
+                "ts": c.utc_now(),
+                "event": "tool_use_parse_error",
+                "bytes": int(payload.get("_bytes") or 0),
+                "truncated": bool(payload.get("_truncated")),
+            },
+        )
+        return 0
     tool = payload.get("tool_name") or payload.get("tool") or payload.get("name") or "unknown"
     resp = None
     for key in ("tool_response", "tool_output", "tool_result", "result", "output"):

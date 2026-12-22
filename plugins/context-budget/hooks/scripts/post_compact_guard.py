@@ -2,7 +2,7 @@
 """SessionStart(compact) hook: inject a short post-compaction checklist.
 
 Stdout of a SessionStart hook is added to the model as developer context,
-so this text must stay short (about 100 tokens).
+so this text must stay short (about 110 tokens in o200k_base; 164 chars).
 """
 import os
 import sys

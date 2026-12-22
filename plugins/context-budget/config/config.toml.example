@@ -1,4 +1,4 @@
-# Context Budget v0.1 — recommended Codex settings
+# Context Budget v0.2 — recommended Codex settings
 # Merge into ~/.codex/config.toml (root keys must come BEFORE any [table]).
 # The plugin never edits your config for you. Adjust numbers to your model's window.
 
@@ -9,9 +9,12 @@ model_reasoning_summary = "concise"
 # model_verbosity = "low"                # GPT-5 family only
 
 # ── Context & compaction ───────────────────────────────────────
-# For a ~272k window, compact around 55-60% instead of waiting for the ~90% default.
-# model_context_window = 272000
-# model_auto_compact_token_limit = 150000
+# 压缩阈值按上下文窗口的 65%–70% 设，别等到默认的 ~90%（长上下文成本会陡增）。
+# 两档示例：
+#   ~272k window -> 170000~190000
+#   1M   window -> 650000~700000
+# model_context_window = 1000000
+model_auto_compact_token_limit = 650000
 # model_auto_compact_token_limit_scope = "body_after_prefix"
 # model_post_turn_compact_threshold_percent = 70
 # Replace the path below with the absolute path printed by scripts/install.py
@@ -19,6 +22,9 @@ model_reasoning_summary = "concise"
 project_doc_max_bytes = 16384
 
 # ── Tool output ────────────────────────────────────────────────
+# 注意：PostToolUse hook 只记账、不截断工具输出；真正给工具输出封顶的是
+# 这里的 tool_output_token_limit 和上面的 project_doc_max_bytes。
+# 重勘查/大量输出场景可降到 3000–4000，并配合 SKILL.md 的落盘规则。
 tool_output_token_limit = 6000
 
 # ── Web search / history ───────────────────────────────────────
