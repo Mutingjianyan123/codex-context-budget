@@ -145,6 +145,127 @@ def main():
     check("report.py exits 0 with 20+ calls", r.returncode == 0, r.stderr)
     check("report.py output <=15 lines", 0 < len(report_lines) <= 15, "lines={}".format(len(report_lines)))
 
+    # 10. v0.3 auto-compact: install.py sets model_auto_compact_token_limit to 50%
+    cfg_path = os.path.join(tmp, "config.toml")
+    with open(cfg_path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write('model = "gpt-5.5"\nmodel_context_window = 1000000\n\n[profiles]\nmodel_auto_compact_token_limit = 999\n')
+    install = os.path.join(SCRIPTS, "install.py")
+    r = run(install, None, env)
+    cfg = read_text(cfg_path)
+    root_part = cfg.split("[profiles]", 1)[0]
+    settings_path = os.path.join(data, "settings.json")
+    settings_obj = json.loads(read_text(settings_path)) if os.path.exists(settings_path) else {}
+    check("install.py exits 0", r.returncode == 0, r.stderr)
+    check(
+        "install.py writes 50% threshold to config.toml root",
+        "model_auto_compact_token_limit = 500000" in root_part and "model_context_window = 1000000" in root_part,
+        root_part,
+    )
+    check("install.py leaves table keys untouched", "model_auto_compact_token_limit = 999" in cfg)
+    check(
+        "install.py writes settings.json",
+        settings_obj.get("auto_compact_percent") == 50.0
+        and settings_obj.get("context_window") == 1000000
+        and settings_obj.get("auto_compact_token_limit") == 500000,
+        json.dumps(settings_obj),
+    )
+    check("install.py copies compact prompt", os.path.exists(os.path.join(tmp, "prompts", "compact-6sec.md")))
+    check("install.py backs up config.toml", os.path.exists(cfg_path + ".bak"))
+
+    # 11. auto_compact_guard: below 50% is silent; >50% logs once; PostToolUse stdout=0
+    transcript = os.path.join(tmp, "rollout-s1.jsonl")
+
+    def write_usage(tokens):
+        with open(transcript, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps({"type": "session_meta", "payload": {"id": "s1"}}) + "\n")
+            fh.write(
+                json.dumps(
+                    {
+                        "type": "token_usage_record",
+                        "timestamp": "2026-12-23T10:00:00Z",
+                        "payload": {"model": "gpt-5.6-sol", "usage": {"total_tokens": tokens}},
+                    }
+                )
+                + "\n"
+            )
+
+    guard = os.path.join(HOOKS, "auto_compact_guard.py")
+    events_path = os.path.join(data, "events.jsonl")
+    write_usage(400000)
+    r = run(guard, {"hook_event_name": "PostToolUse", "session_id": "auto-s1", "transcript_path": transcript}, env)
+    ev = read_text(events_path) if os.path.exists(events_path) else ""
+    check("auto-compact below 50% silent", r.returncode == 0 and r.stdout.strip() == "" and "AutoCompact:trigger" not in ev, r.stdout)
+
+    write_usage(520000)
+    r = run(guard, {"hook_event_name": "PostToolUse", "session_id": "auto-s1", "transcript_path": transcript}, env)
+    ev = read_text(events_path) if os.path.exists(events_path) else ""
+    trigger_count = ev.count('"event": "AutoCompact:trigger"')
+    check("auto-compact >50% logs trigger", r.returncode == 0 and trigger_count == 1 and '"percent": 52.0' in ev, ev[-400:])
+    check("auto-compact PostToolUse silent", r.stdout == "", repr(r.stdout[:100]))
+
+    r = run(guard, {"hook_event_name": "PostToolUse", "session_id": "auto-s1", "transcript_path": transcript}, env)
+    ev = read_text(events_path) if os.path.exists(events_path) else ""
+    check("auto-compact logs crossing once", ev.count('"event": "AutoCompact:trigger"') == 1)
+
+    # 12. with native threshold configured, UserPromptSubmit spends no extra tokens
+    r = run(guard, {"hook_event_name": "UserPromptSubmit", "session_id": "auto-s2", "transcript_path": transcript}, env)
+    check("auto-compact native configured injects nothing", r.returncode == 0 and r.stdout.strip() == "", r.stdout)
+
+    # 13. fallback: if native threshold is higher than target, inject a one-time reminder
+    with open(cfg_path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write('model_context_window = 1000000\nmodel_auto_compact_token_limit = 900000\n\n[profiles]\n')
+    r = run(guard, {"hook_event_name": "UserPromptSubmit", "session_id": "auto-s3", "transcript_path": transcript}, env)
+    out_obj = {}
+    try:
+        out_obj = json.loads(r.stdout) if r.stdout.strip() else {}
+    except Exception:
+        pass
+    add_ctx = (out_obj.get("hookSpecificOutput") or {}).get("additionalContext", "")
+    check("auto-compact fallback injects reminder", "50%" in add_ctx and "六段" in add_ctx, r.stdout[:300])
+    r2 = run(guard, {"hook_event_name": "UserPromptSubmit", "session_id": "auto-s3", "transcript_path": transcript}, env)
+    check("auto-compact fallback reminder only once", r2.stdout.strip() == "", r2.stdout)
+
+    # 14. post-compaction reset + PreCompact usage percent
+    r = run(os.path.join(HOOKS, "post_compact_guard.py"), {"source": "compact", "session_id": "auto-s1"}, env)
+    r = run(guard, {"hook_event_name": "PostToolUse", "session_id": "auto-s1", "transcript_path": transcript}, env)
+    ev = read_text(events_path) if os.path.exists(events_path) else ""
+    s1_triggers = sum(
+        1
+        for line in ev.splitlines()
+        if '"event": "AutoCompact:trigger"' in line and '"session_id": "auto-s1"' in line
+    )
+    check("auto-compact re-arms after compaction", s1_triggers == 2, "s1_triggers={} last={}".format(s1_triggers, ev[-300:]))
+    r = run(
+        os.path.join(HOOKS, "pre_compact.py"),
+        {"trigger": "auto", "session_id": "auto-s4", "transcript_path": transcript},
+        env,
+    )
+    ev = read_text(events_path) if os.path.exists(events_path) else ""
+    last_ev = ev.strip().splitlines()[-1] if ev.strip() else ""
+    try:
+        pre_obj = json.loads(last_ev)
+    except Exception:
+        pre_obj = {}
+    check(
+        "PreCompact records usage percent",
+        pre_obj.get("event") == "PreCompact" and pre_obj.get("tokens") == 520000 and pre_obj.get("percent") == 52.0,
+        last_ev,
+    )
+
+    # 15. CRLF config preservation and root insertion before [table]
+    tmp_crlf = tempfile.mkdtemp(prefix="context-budget-crlf-")
+    env_crlf = dict(env)
+    env_crlf["CODEX_HOME"] = tmp_crlf
+    crlf_cfg = os.path.join(tmp_crlf, "config.toml")
+    with open(crlf_cfg, "wb") as fh:
+        fh.write(b'model = "gpt-5.5"\r\nmodel_context_window = 1000000\r\n\r\n[profiles]\r\nmodel_auto_compact_token_limit = 999\r\n')
+    r = run(install, None, env_crlf)
+    with open(crlf_cfg, "rb") as fh:
+        raw = fh.read()
+    root_raw = raw.split(b"[profiles]", 1)[0]
+    check("install.py CRLF preserved", r.returncode == 0 and b"\r\n" in raw and b"model_auto_compact_token_limit = 500000\r\n" in root_raw, repr(raw[:200]))
+    check("install.py CRLF table untouched", b"model_auto_compact_token_limit = 999\r\n" in raw)
+
     print("")
     if failures:
         print("FAILED: {}".format(", ".join(failures)))

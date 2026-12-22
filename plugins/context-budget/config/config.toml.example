@@ -1,6 +1,7 @@
-# Context Budget v0.2 — recommended Codex settings
+# Context Budget v0.3 — recommended Codex settings
 # Merge into ~/.codex/config.toml (root keys must come BEFORE any [table]).
-# The plugin never edits your config for you. Adjust numbers to your model's window.
+# scripts/install.py updates model_auto_compact_token_limit (backup: config.toml.bak).
+# Adjust numbers to your model's window.
 
 # ── Model / reasoning ──────────────────────────────────────────
 # model = "gpt-5.5"                      # keep whatever you already use
@@ -9,12 +10,12 @@ model_reasoning_summary = "concise"
 # model_verbosity = "low"                # GPT-5 family only
 
 # ── Context & compaction ───────────────────────────────────────
-# 压缩阈值按上下文窗口的 65%–70% 设，别等到默认的 ~90%（长上下文成本会陡增）。
+# v0.3 自动压缩阈值：窗口的 50%（install.py --auto-compact-percent 默认 50）。
 # 两档示例：
-#   ~272k window -> 170000~190000
-#   1M   window -> 650000~700000
+#   ~272k window -> 136000
+#   1M   window -> 500000
 # model_context_window = 1000000
-model_auto_compact_token_limit = 650000
+model_auto_compact_token_limit = 500000
 # model_auto_compact_token_limit_scope = "body_after_prefix"
 # model_post_turn_compact_threshold_percent = 70
 # Replace the path below with the absolute path printed by scripts/install.py

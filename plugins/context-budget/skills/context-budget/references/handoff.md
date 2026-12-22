@@ -4,6 +4,7 @@
 
 - 完成一个子任务、或准备切换到下一个子任务之前；
 - 跑完一轮大测试 / 大范围搜索之后；
+- 上下文用量达到窗口的 50%（v0.3 自动压缩线，`install.py` 已写入 `model_auto_compact_token_limit`）时；
 - 上下文用量明显上升（`/status` 看上下文统计，或状态栏 `context-remaining` 掉到一半以下）；
 - **不要**等自动压缩在任务中途触发——它会替你做摘要，但未必保留你要的实体。
 
@@ -27,5 +28,6 @@
 ## 配套提示词
 
 插件自带同款六段提示词：`prompts/compact-6sec.md`。
-把它复制到 `~/.codex/prompts/compact-6sec.md`，在 `config.toml` 里设置
-`experimental_compact_prompt_file = "~/.codex/prompts/compact-6sec.md"`（或运行插件 `scripts/install.py`）。
+它也会被 `scripts/install.py` 复制到 `~/.codex/prompts/compact-6sec.md`；该脚本同时把
+`model_auto_compact_token_limit` 设为窗口的 50%。手动配置时设置
+`experimental_compact_prompt_file = "~/.codex/prompts/compact-6sec.md"`。
