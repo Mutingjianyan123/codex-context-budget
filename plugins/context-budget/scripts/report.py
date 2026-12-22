@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Summarise Context Budget logs: tool output sizes and compaction events.
+
+Usage: python3 scripts/report.py [--json]
+Reads only ~/.codex/context-budget/{metrics,events}.jsonl (respects CODEX_HOME).
+"""
+import argparse
+import json
+import os
+import sys
+
+
+def codex_home():
+    return os.path.expanduser(os.environ.get("CODEX_HOME") or "~/.codex")
+
+
+def data_dir():
+    return os.path.join(codex_home(), "context-budget")
+
+
+def load_jsonl(name):
+    path = os.path.join(data_dir(), name)
+    rows = []
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    obj = json.loads(line)
+                    if isinstance(obj, dict):
+                        rows.append(obj)
+                except Exception:
+                    continue
+    except FileNotFoundError:
+        pass
+    except Exception:
+        pass
+    return rows
+
+
+def kb(n):
+    return round(n / 1024.0, 1)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--json", action="store_true", help="print JSON instead of text")
+    args = parser.parse_args()
+
+    metrics = load_jsonl("metrics.jsonl")
+    events = load_jsonl("events.jsonl")
+
+    calls = [m for m in metrics if m.get("event") == "tool_use"]
+    total_chars = sum(int(m.get("chars") or 0) for m in calls)
+
+    by_tool = {}
+    for m in calls:
+        tool = str(m.get("tool") or "unknown")
+        slot = by_tool.setdefault(tool, {"calls": 0, "chars": 0})
+        slot["calls"] += 1
+        slot["chars"] += int(m.get("chars") or 0)
+
+    top_tools = sorted(by_tool.items(), key=lambda kv: kv[1]["chars"], reverse=True)[:5]
+    biggest = sorted(calls, key=lambda m: int(m.get("chars") or 0), reverse=True)[:3]
+    compactions = [e for e in events if e.get("event") == "PreCompact"]
+
+    summary = {
+        "tool_calls": len(calls),
+        "output_kb": kb(total_chars),
+        "approx_tokens": int(total_chars / 2.5),
+        "top_tools": [
+            {"tool": t, "calls": s["calls"], "kb": kb(s["chars"])} for t, s in top_tools
+        ],
+        "biggest_outputs": [
+            {"ts": m.get("ts"), "tool": m.get("tool"), "kb": kb(int(m.get("chars") or 0))}
+            for m in biggest
+        ],
+        "compactions": len(compactions),
+        "last_compaction": compactions[-1].get("ts") if compactions else None,
+    }
+
+    if args.json:
+        print(json.dumps(summary, ensure_ascii=False, indent=2))
+        return 0
+
+    print("Context Budget 报告（粗估，仅本机日志）")
+    print(
+        "工具调用: {calls} 次 | 输出合计 {kb} KB | 粗估 {tok} tokens".format(
+            calls=summary["tool_calls"], kb=summary["output_kb"], tok=summary["approx_tokens"]
+        )
+    )
+    if top_tools:
+        print("输出 TOP 工具:")
+        for t, s in top_tools:
+            print("  - {}: {} 次, {} KB".format(t[:48], s["calls"], kb(s["chars"])))
+    if biggest:
+        print("最大单条:")
+        for m in biggest:
+            print("  - {} {} {} KB".format(str(m.get("ts", ""))[:19], str(m.get("tool", ""))[:40], kb(int(m.get("chars") or 0))))
+    print("压缩: {} 次 | 最近: {}".format(len(compactions), summary["last_compaction"] or "无记录"))
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Exception as exc:  # never break the agent
+        print("Context Budget report error: {}".format(exc), file=sys.stderr)
+        sys.exit(0)
