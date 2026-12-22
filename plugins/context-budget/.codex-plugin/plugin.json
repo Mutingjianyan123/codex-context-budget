@@ -1,0 +1,25 @@
+{
+  "name": "context-budget",
+  "version": "0.1.0",
+  "description": "Keep Codex context lean: progressive-disclosure budget skill, compaction guard hooks, output-spill rules and a 6-section handoff template.",
+  "author": {
+    "name": "沐汀简言"
+  },
+  "license": "MIT",
+  "keywords": ["context", "token", "compaction", "budget", "efficiency"],
+  "skills": "./skills/",
+  "hooks": "./hooks/hooks.json",
+  "interface": {
+    "displayName": "Context Budget",
+    "shortDescription": "Trim Codex context: budget rules, compaction guard, 6-section handoff",
+    "longDescription": "Bundles a progressive-disclosure skill that keeps Codex from dumping whole files and long logs into the context window, hooks that log compaction events and re-inject a short checklist after compaction, and a six-section handoff prompt for /compact.",
+    "developerName": "沐汀简言",
+    "category": "Productivity",
+    "capabilities": ["Read", "Write"],
+    "defaultPrompt": [
+      "Use Context Budget to trim context before continuing this task.",
+      "Check my context usage and suggest what to compact."
+    ],
+    "brandColor": "#10A37F"
+  }
+}
