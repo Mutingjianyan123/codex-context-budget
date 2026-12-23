@@ -307,6 +307,188 @@ def reset_auto_state(session_id=None):
     save_state(state, "auto_compact_state.json")
 
 
+_TOKENIZER = None
+_TOKENIZER_INIT = False
+
+
+def _get_tokenizer():
+    global _TOKENIZER, _TOKENIZER_INIT
+    if not _TOKENIZER_INIT:
+        _TOKENIZER_INIT = True
+        try:
+            import tiktoken  # type: ignore
+
+            _TOKENIZER = tiktoken.get_encoding("o200k_base")
+        except Exception:
+            _TOKENIZER = None
+    return _TOKENIZER
+
+
+def _as_text(value):
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return value
+    try:
+        return json.dumps(value, ensure_ascii=False)
+    except Exception:
+        return str(value)
+
+
+def count_tokens(text):
+    """Count tokens with o200k_base when tiktoken is installed, else chars/4."""
+    text = _as_text(text)
+    if not text:
+        return 0
+    enc = _get_tokenizer()
+    if enc is not None:
+        try:
+            return len(enc.encode(text, disallowed_special=()))
+        except Exception:
+            pass
+    return max(1, (len(text) + 3) // 4)
+
+
+def count_tokens_fast(text, threshold=1000):
+    """Cheap gate for huge outputs; exact count for normal-sized text.
+
+    When len(text) > threshold*16 we already know the output exceeds the gate,
+    so avoid encoding up to 64MB with tiktoken and return a conservative
+    lower-bound estimate instead.
+    """
+    text = _as_text(text)
+    if not text:
+        return 0
+    try:
+        limit = int(threshold)
+    except Exception:
+        limit = 1000
+    if limit > 0 and len(text) > limit * 16:
+        return max(limit + 1, len(text) // 4)
+    return count_tokens(text)
+
+
+def _num_setting(env_key, settings, setting_key, cfg_keys, default):
+    raw_values = []
+    env_val = os.environ.get(env_key)
+    if env_val is not None:
+        raw_values.append(env_val)
+    if isinstance(settings, dict) and setting_key in settings:
+        raw_values.append(settings.get(setting_key))
+    cfg = read_config()
+    for key in cfg_keys:
+        if key in cfg:
+            raw_values.append(cfg.get(key))
+    for raw in raw_values:
+        try:
+            return float(raw)
+        except Exception:
+            continue
+    return float(default)
+
+
+def realtime_threshold(settings=None):
+    """Realtime gate threshold (tokens). Default 1000; 0 disables the gate."""
+    if settings is None:
+        settings = load_settings()
+    val = _num_setting(
+        "CONTEXT_BUDGET_REALTIME_THRESHOLD",
+        settings,
+        "realtime_compress_threshold",
+        ("realtime_compress_threshold",),
+        1000,
+    )
+    return int(val) if val >= 0 else 1000
+
+
+def min_save_tokens(settings=None):
+    if settings is None:
+        settings = load_settings()
+    val = _num_setting(
+        "CONTEXT_BUDGET_MIN_SAVE_TOKENS",
+        settings,
+        "min_save_tokens",
+        ("realtime_min_save_tokens", "min_save_tokens"),
+        50,
+    )
+    return int(val) if val >= 0 else 50
+
+
+def min_save_ratio(settings=None):
+    if settings is None:
+        settings = load_settings()
+    val = _num_setting(
+        "CONTEXT_BUDGET_MIN_SAVE_RATIO",
+        settings,
+        "min_save_ratio",
+        ("realtime_min_save_ratio", "min_save_ratio"),
+        0.20,
+    )
+    return val if 0 <= val <= 1 else 0.20
+
+
+def summary_keep_chars(settings=None):
+    if settings is None:
+        settings = load_settings()
+    val = _num_setting(
+        "CONTEXT_BUDGET_SUMMARY_KEEP_CHARS",
+        settings,
+        "summary_keep_chars",
+        ("realtime_summary_keep_chars",),
+        160,
+    )
+    return int(val) if val >= 0 else 160
+
+
+def _truthy(value):
+    if isinstance(value, bool):
+        return value
+    return str(value).strip().lower() in ("1", "true", "yes", "on")
+
+
+def updated_tool_output_enabled(settings=None, payload=None):
+    """Whether the host supports PostToolUse updatedToolOutput replacement.
+
+    Defaults to False for Codex (stdout must stay 0 bytes). Enable for hosts
+    such as WorkBuddy CLI / CodeBuddy Code / IDE hooks via env
+    CONTEXT_BUDGET_UPDATED_TOOL_OUTPUT=1, settings.json
+    {"updated_tool_output": true}, or hook payload supports_updated_tool_output.
+    """
+    if settings is None:
+        settings = load_settings()
+    env_val = os.environ.get("CONTEXT_BUDGET_UPDATED_TOOL_OUTPUT")
+    if env_val is not None:
+        return _truthy(env_val)
+    if isinstance(payload, dict):
+        if payload.get("supports_updated_tool_output") is True:
+            return True
+        host = str(payload.get("hook_host") or payload.get("host") or "").strip().lower()
+        if host in ("workbuddy", "workbuddy-cli", "codebuddy", "codebuddy-code", "ide", "ide-hooks"):
+            return True
+    if isinstance(settings, dict) and settings.get("updated_tool_output") is not None:
+        return _truthy(settings.get("updated_tool_output"))
+    return False
+
+
+def turn_gate_should_handoff(in_tok, out_tok, summary_tok, settings=None):
+    """Turn-level gate for non-hook AIs: only hand off when it truly saves."""
+    if settings is None:
+        settings = load_settings()
+    threshold = realtime_threshold(settings)
+    if threshold <= 0:
+        return False
+    try:
+        total = max(0, int(in_tok or 0)) + max(0, int(out_tok or 0))
+        summary = max(0, int(summary_tok or 0))
+    except Exception:
+        return False
+    if total <= threshold:
+        return False
+    gain = total - summary
+    need = max(min_save_tokens(settings), total * min_save_ratio(settings))
+    return gain >= need
+
+
 def append_jsonl(filename, record):
     """Append one JSON line to ~/.codex/context-budget/<filename>. Never raises."""
     try:
