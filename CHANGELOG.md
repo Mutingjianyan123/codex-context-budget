@@ -18,6 +18,11 @@
 - 重新测量 `universal/` 7 个文件：6,332 字符 / 3,436 token（`o200k_base`）；仅 `SKILL.md` 1,210 字符 / 673 token（省 80.4%）；`SKILL.md` + 1 份 reference 省 65.4%–68.7%；`system-prompt.md` 576 字符 / 360 token。
 - `universal/adapters.md` 与 `README.md` 的 hook 数量、常驻成本与 token 数据按 v0.3 重测值更新。
 
+### 更新原因
+- 用户要求上下文超过 50% 时自动压缩，减少手动 `/compact`，避免等到默认高水位后中途截断丢失关键实体。
+- Codex hooks 没有直接触发压缩的输出接口，因此采用可靠组合：`install.py` 写入原生阈值 50%，`auto_compact_guard.py` 做二次检测与记账，原生阈值未配置时才注入一次兜底交接提醒。
+- 将同一 50% 水位规则同步到通用版 `SKILL.md` / `system-prompt.md` / `handoff.md`，让不支持 Codex hooks 的其他 AI 也能一致执行。
+
 ### Boundaries
 - Codex hooks 文档没有「直接触发压缩」的输出接口；真正压缩仍由 Codex 原生 `model_auto_compact_token_limit` 执行，本插件负责设置阈值、检测记账与未配置时的兜底提醒，不伪造「hook 直接压缩」。
 - `PostToolUse` 仍只记账、不截断工具输出；stdout 0 字节。
