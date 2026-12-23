@@ -1,4 +1,4 @@
-# Context Budget v0.3 — recommended Codex settings
+# Context Budget v0.3.1 — recommended Codex settings
 # Merge into ~/.codex/config.toml (root keys must come BEFORE any [table]).
 # scripts/install.py updates model_auto_compact_token_limit (backup: config.toml.bak).
 # Adjust numbers to your model's window.
@@ -21,6 +21,19 @@ model_auto_compact_token_limit = 500000
 # Replace the path below with the absolute path printed by scripts/install.py
 # experimental_compact_prompt_file = "/home/you/.codex/prompts/compact-6sec.md"
 project_doc_max_bytes = 16384
+
+# ── Realtime gate (v0.3.1) ─────────────────────────────────────
+# PostToolUse 先算本轮 tool_input + tool_response 的 token 总量：
+#   <= realtime_compress_threshold（默认 1000）→ 零动作直通，不落盘、不加载 skill。
+#   > 阈值 → 先算完整 hook stdout JSON 的 token，只有省 >= max(min_save_tokens, min_save_ratio*out_tok)
+#            才落盘替换；否则原样放行（宁可不压，也不做无效压缩）。
+# 设为 0 可关闭实时闸门；updatedToolOutput 替换仅 WorkBuddy/CodeBuddy/IDE hooks 支持，
+# Codex 默认保持 stdout 0 字节（不落盘、不替换）。
+# realtime_compress_threshold = 1000
+# realtime_min_save_tokens = 50
+# realtime_min_save_ratio = 0.20
+# realtime_summary_keep_chars = 160
+# updated_tool_output = false
 
 # ── Tool output ────────────────────────────────────────────────
 # 注意：PostToolUse hook 只记账、不截断工具输出；真正给工具输出封顶的是
