@@ -102,9 +102,37 @@ def main():
         action="store_true",
         help="do not edit config.toml; only write settings.json and print the values",
     )
+    parser.add_argument(
+        "--realtime-threshold",
+        type=int,
+        default=1000,
+        help="realtime gate threshold in tokens (default: 1000; 0 disables the gate)",
+    )
+    parser.add_argument(
+        "--min-save-tokens",
+        type=int,
+        default=50,
+        help="minimum token saving required to compress (default: 50)",
+    )
+    parser.add_argument(
+        "--min-save-ratio",
+        type=float,
+        default=0.20,
+        help="minimum fraction of output tokens saved to compress (default: 0.20)",
+    )
+    parser.add_argument(
+        "--no-realtime-gate",
+        action="store_true",
+        help="disable the realtime gate (same as --realtime-threshold 0)",
+    )
     args = parser.parse_args()
     if not (1 <= args.auto_compact_percent <= 100):
         parser.error("--auto-compact-percent must be between 1 and 100")
+    if args.realtime_threshold < 0 or args.min_save_tokens < 0:
+        parser.error("--realtime-threshold and --min-save-tokens must be >= 0")
+    if not (0 <= args.min_save_ratio <= 1):
+        parser.error("--min-save-ratio must be between 0 and 1")
+    realtime_threshold = 0 if args.no_realtime_gate else args.realtime_threshold
 
     home = os.path.expanduser(args.codex_home)
     prompts_dir = os.path.join(home, "prompts")
@@ -131,7 +159,20 @@ def main():
             config_text = ""
 
     window = args.context_window or _parse_int_from_config(config_text, "model_context_window")
-    settings = {"auto_compact_percent": args.auto_compact_percent}
+    settings = {
+        "auto_compact_percent": args.auto_compact_percent,
+        "realtime_compress_threshold": realtime_threshold,
+        "min_save_tokens": args.min_save_tokens,
+        "min_save_ratio": args.min_save_ratio,
+    }
+    if realtime_threshold > 0:
+        print(
+            "[ok] realtime gate: <= {} tokens direct pass; min save = max({} tokens, {:.0f}%)".format(
+                realtime_threshold, args.min_save_tokens, args.min_save_ratio * 100.0
+            )
+        )
+    else:
+        print("[skip] realtime gate disabled (--no-realtime-gate)")
     if window:
         limit = int(round(window * args.auto_compact_percent / 100.0))
         settings["context_window"] = window
