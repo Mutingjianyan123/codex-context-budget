@@ -5,7 +5,7 @@
   "author": {
     "name": "沐汀简言"
   },
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "keywords": ["context", "token", "compaction", "budget", "efficiency"],
   "skills": "./skills/",
   "hooks": "./hooks/hooks.json",

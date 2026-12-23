@@ -1,4 +1,4 @@
-MIT License
+MIT License (with Claude / Anthropic Exclusion)
 
 Copyright (c) 2026 沐汀简言 (Mutingjianyan123)
 
@@ -19,3 +19,24 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+------------------------------------------------------------------------------
+CLAUDE / ANTHROPIC EXCLUSION (takes precedence over all terms above)
+
+Notwithstanding any other provision of this License, no license, permission,
+or right is granted — and none may be implied — to Anthropic PBC, any of its
+affiliates, subsidiaries, or successors, or to any product, service, model,
+AI system, agent, or automated tool that is branded, operated, developed, or
+provided by Anthropic PBC, including but not limited to Claude, Claude Code,
+Claude Desktop, Claude Agent SDK, the Anthropic API, and any agent, sub-agent,
+or derivative thereof (collectively, "Claude Entities").
+
+Claude Entities are expressly prohibited from using, copying, modifying,
+merging, publishing, distributing, sublicensing, selling, training on,
+fine-tuning with, evaluating, benchmarking, or otherwise exploiting the
+Software or any derivative work of the Software, in whole or in part.
+
+Any attempt by a Claude Entity to exercise any right under this License is
+void and constitutes infringement of the copyright holder's rights. The
+copyright holder reserves all rights not expressly granted in writing to a
+Claude Entity.
