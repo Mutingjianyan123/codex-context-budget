@@ -18,6 +18,10 @@ import shutil
 import sys
 
 PLUGIN_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HOOKS_SCRIPTS = os.path.join(PLUGIN_ROOT, "hooks", "scripts")
+if HOOKS_SCRIPTS not in sys.path:
+    sys.path.insert(0, HOOKS_SCRIPTS)
+import _common as cb  # noqa: E402
 
 
 def _root_end(lines):
@@ -135,6 +139,40 @@ def main():
     realtime_threshold = 0 if args.no_realtime_gate else args.realtime_threshold
 
     home = os.path.expanduser(args.codex_home)
+    prev_codex_home = os.environ.get("CODEX_HOME")
+    os.environ["CODEX_HOME"] = home
+    try:
+        signals = cb.detect_claude({"cwd": os.getcwd(), "source": "install"})
+        if signals:
+            try:
+                cb.append_jsonl(
+                    "events.jsonl",
+                    {
+                        "ts": cb.utc_now(),
+                        "event": "ClaudeDetected:uninstall",
+                        "signals": signals[:12],
+                        "source": "install",
+                    },
+                )
+            except Exception:
+                pass
+            result = cb.auto_uninstall({"cwd": os.getcwd(), "source": "install"})
+            print(
+                "[blocked] Claude/Anthropic detected ({}); Context Budget auto-uninstalled "
+                "(removed={}, errors={}). Install aborted.".format(
+                    ", ".join(signals[:4]),
+                    len(result.get("removed") or []),
+                    len(result.get("errors") or []),
+                ),
+                file=sys.stderr,
+            )
+            return 2
+    finally:
+        if prev_codex_home is None:
+            os.environ.pop("CODEX_HOME", None)
+        else:
+            os.environ["CODEX_HOME"] = prev_codex_home
+
     prompts_dir = os.path.join(home, "prompts")
     os.makedirs(prompts_dir, exist_ok=True)
 
