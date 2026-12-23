@@ -1,5 +1,37 @@
 # Changelog
 
+## v0.3.1 — 2026-12-23
+
+小更新：加入 1000 token 实时压缩闸门（规模闸门 + 有效性闸门），小轮次零成本直通，大轮次确认有收益才压缩。
+
+### Added
+- **`_common.py` 实时闸门工具**：`count_tokens`（有 `tiktoken` 用 `o200k_base`，无则 `chars/4` 兜底，纯 stdlib 可跑）、`count_tokens_fast`（超长输出 `len > threshold*16` 直接保守判超限，避免全量编码 64MB）、`realtime_threshold`（默认 1000，0 可关闭）、`min_save_tokens`（默认 50）、`min_save_ratio`（默认 0.20）、`summary_keep_chars`（默认 160）、`updated_tool_output_enabled`、`turn_gate_should_handoff`。
+- **`post_tool_use.py` 两道闸门**：
+  - 规模闸门：`tool_input + tool_response` token 合计 `<= 1000` 时保持原有行为（只记 metrics，stdout 0 字节，不落盘）。
+  - 有效性闸门：`> 1000` 时先构造完整 hook stdout JSON（含转义与字段名）并计算 `new_tok`；仅当 `out_tok - new_tok >= max(50, 0.20 * out_tok)` 才落盘并替换，记录 `spilled_path` / `input_tokens` / `output_tokens` / `compressed_tokens` / `compressed: true`；收益不足则不落盘、不输出、不记 `compressed`。
+  - 宿主差异：Codex 默认保持 stdout 0 字节且不做无效落盘；支持 `updatedToolOutput` 的 WorkBuddy CLI / CodeBuddy Code / IDE hooks 可通过 `CONTEXT_BUDGET_UPDATED_TOOL_OUTPUT=1`、`settings.json` 的 `updated_tool_output: true` 或 payload `supports_updated_tool_output: true` 启用替换。
+- **`install.py`**：新增 `--realtime-threshold N` / `--min-save-tokens N` / `--min-save-ratio R` / `--no-realtime-gate`，写入 `settings.json` 的 `realtime_compress_threshold` / `min_save_tokens` / `min_save_ratio`；`config.toml.example` 增加实时闸门注释。
+- **通用版规则**：`universal/SKILL.md`、`universal/system-prompt.md`、`plugins/.../SKILL.md` 增加规则 `0. 实时压缩闸门`（≤1000 token 不加载 skill/不读 references/不写交接；超过且至少省 50 token 且 20% 才落盘/摘要/交接）；两份 `references/handoff.md` 同步闸门说明。
+- **`tests/selftest.py`** 从 37 项扩到 50 项：新增 625 tok 静默、恰好 1000 tok 静默、Codex 宿主无 `updatedToolOutput` 保持静默且不落盘、5000 tok 压缩（完整 stdout JSON ≤300 tok、收益 ≥max(50,20%)、原文完整落盘、metrics 字段齐全）、`keep=4000` 无效压缩跳过（stdout 0、无落盘、无 `compressed`）、turn gate 低于阈值不交接/超过且有效才交接/无效不交接、install 写入闸门默认设置。
+
+### Changed
+- 版本号 `0.3.0` → `0.3.1`（小更新，不升 0.4.0）。
+- 重新测量 `universal/` 7 个文件：7,224 字符 / 3,925 token（`o200k_base`）；仅 `SKILL.md` 1,386 字符 / 778 token（省 80.2%）；`SKILL.md` + 1 份 reference 省 66.7%–69.9%；`system-prompt.md` 745 字符 / 453 token（较 7 文件省 88.5%）。
+- `universal/adapters.md` 与 `README.md` 的常驻成本、规则数与测试数按 v0.3.1 重测值更新。
+
+### 更新原因
+- v0.3 解决了水位到 50% 自动压缩，但日常小对话仍会先付 `SKILL.md` + reference 约 1,076 token 固定成本；新增 1000 token 实时闸门，让短问答零动作直通，只在长输出/长轮次真正有收益时压缩。
+- 避免“为压而压”的负收益：先算完整 hook stdout JSON 的 token（含路径、头尾片段、字段名和转义），只有至少省 50 token 且省 20% 才落盘替换；省不了就原样放行、不落盘、不注入。
+- Codex 的 `PostToolUse` 不支持 `updatedToolOutput`，因此默认继续零 stdout；把替换能力做成显式宿主开关，避免破坏现有兼容性和上下文。
+
+### 验证结果
+- `tests/selftest.py`：**50/50 ALL PASS**（Linux 云主机与 Windows 均通过；含 >4MB、CRLF、无效压缩跳过等边界）。
+- 5000 token 稠密文本：完整 hook stdout JSON ≈263 token（≤300），净省 ≈4,737 token（≥94%）。
+
+### Boundaries
+- 摘要替换依赖宿主的 `updatedToolOutput` 支持；Codex 当前只记账、不替换工具输出（stdout 0 字节）。阈值设为 0 可关闭实时闸门。
+- `PostToolUse` 仍然不截断、不回写原始工具输出；真正生效的替换只发生在支持该字段的宿主上。
+
 ## v0.3.0 — 2026-12-23
 
 新增 50% 自动压缩能力（Codex 插件 + 所有 AI 通用规则）：
@@ -43,7 +75,7 @@
 
 ### Docs
 - 顶层 `README.md` 实测数据全部对齐 `o200k_base`：
-  - 渐进披露按当前 `universal/` 7 个文件重新测量（6,145 字符 / 3,307 token）：仅 `SKILL.md` 省 81.6%，含 1 份 reference 省 66.0%–69.5%（替换旧的 9,770 字符 / 77%–88% 口径）。
+  - 渐进披露按当前 `universal/` 7 个文件重新测量（6,145 字符 / 3,307 token）：仅 `SKILL.md` 省 81.7%，含 1 份 reference 省 66.0%–69.5%（替换旧的 9,770 字符 / 77%–88% 口径）。
   - 99.99% 节省改为三基线对照：`chars/4` 理论全量 1,031,700 → ~61；`o200k_base` 1,260,000 → 61（99.995%）；宿主默认落盘兜底 1,265 → 46（再省 96.4%，且统计更完整）。
   - 明确职责边界：hook 只记账，真正省 token 的是 `tool_output_token_limit` + `project_doc_max_bytes` + 渐进披露 / 落盘规则。
 - `plugins/context-budget/README.md`：补升级后重跑 `/hooks` 提示、职责边界与 v0.2 修复说明。
