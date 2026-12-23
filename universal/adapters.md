@@ -4,7 +4,7 @@
 
 | 平台 / 工具 | 怎么装 |
 |---|---|
-| **OpenAI Codex CLI / ChatGPT 桌面（Codex 模式）** | 本仓库就是本地 marketplace：`codex plugin add context-budget@context-budget-local`，或在 `/plugins` 里添加本目录；装完在 `/hooks` 信任 4 类 hook 事件，并运行 `plugins/context-budget/scripts/install.py`（自动把自动压缩阈值设为窗口 50%）。也可直接用通用版：把 `universal/` 拷到 `~/.codex/skills/context-budget/` |
+| **OpenAI Codex CLI / ChatGPT 桌面（Codex 模式）** | 本仓库就是本地 marketplace：`codex plugin add context-budget@context-budget-local`，或在 `/plugins` 里添加本目录；装完在 `/hooks` 信任 4 类 hook 事件，并运行 `plugins/context-budget/scripts/install.py`（自动把自动压缩阈值设为窗口 50%，并写入 1000 token 实时压缩闸门默认设置）。也可直接用通用版：把 `universal/` 拷到 `~/.codex/skills/context-budget/` |
 | **Claude Code** | 把 `universal/` 拷到 `~/.claude/skills/context-budget/`（项目级：`.claude/skills/context-budget/`），自动加载 `SKILL.md`；或把 `universal/system-prompt.md` 追加到 `CLAUDE.md` |
 | **Cursor / Windsurf / Cline / Continue** | 把 `universal/system-prompt.md` 粘进 `.cursor/rules/context-budget.mdc`（frontmatter 加 `alwaysApply: true`）、`.windsurfrules`、`.clinerules` 或各自的 Custom Instructions |
 | **Gemini CLI** | 把 `universal/system-prompt.md` 追加到项目根 `GEMINI.md` 或 `~/.gemini/GEMINI.md` |
@@ -14,13 +14,14 @@
 
 ## 常驻成本最低的用法（推荐）
 
-- **常驻只贴** `universal/system-prompt.md`（o200k_base 实测 360 token，7 条规则含 50% 自动压缩线）。
-- 需要具体做法时再按需读 1 份 reference（403–516 token）；`SKILL.md`（673 token）可选，不要一次读全 7 个文件（3,436 token）。
-- 若平台支持按需读文件：`system-prompt.md` + 1 份 reference = 763–876 token，比 `SKILL.md` + 1 份 reference（1,076–1,189 token）少 313 token；相比 7 文件全读（3,436 token）省 74.5%–77.8%。
+- **常驻只贴** `universal/system-prompt.md`（o200k_base 实测 453 token，8 条规则，第 0 条为 1000 token 实时压缩闸门，含 50% 自动压缩线）。
+- 需要具体做法时再按需读 1 份 reference（516 / 403 / 530 token）；`SKILL.md` 可选（778 token，约省 80%）；不要一次读全 7 个文件（约 3.9k token，含本安装说明）。
+- 若平台支持按需读文件：`system-prompt.md` + 1 份 reference = 856–983 token，比 `SKILL.md` + 1 份 reference（1,181–1,308 token）少 325 token；相比 7 文件全读（约 3.9k token）省约 74%–78%。
+- **小对话零成本直通**：本轮输入 + 输出 ≤1000 token 时不加载 `SKILL.md`、不读 references、不写交接摘要；超过 1000 token 时，只有压缩后至少省 50 token 且省 20% 才落盘/摘要/交接，否则按原文回答。
 
 ## 只针对 Codex 的额外能力（可选）
 
-`plugins/context-budget/` 里的 4 类 hooks（`PreCompact` / `PostToolUse` / `UserPromptSubmit` / `SessionStart:compact`）、`scripts/report.py` 与 `scripts/install.py` 的 50% 阈值写入是 Codex 插件事件机制的封装；其他 AI 工具没有同名事件，不装也不影响通用规则生效（50% 自动压缩线靠 `SKILL.md` / `system-prompt.md` 的规则执行）。
+`plugins/context-budget/` 里的 4 类 hooks（`PreCompact` / `PostToolUse` / `UserPromptSubmit` / `SessionStart:compact`）、1000 token 实时压缩闸门（`PostToolUse`）、`scripts/report.py` 与 `scripts/install.py` 的 50% 阈值写入是 Codex 插件事件机制的封装；其他 AI 工具没有同名事件，不装也不影响通用规则生效（实时闸门与 50% 自动压缩线靠 `SKILL.md` / `system-prompt.md` 的规则执行）。
 
 ## 通用版里的路径
 
