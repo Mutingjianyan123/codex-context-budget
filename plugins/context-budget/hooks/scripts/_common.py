@@ -4,6 +4,8 @@ import datetime
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 
 
@@ -487,6 +489,209 @@ def turn_gate_should_handoff(in_tok, out_tok, summary_tok, settings=None):
     gain = total - summary
     need = max(min_save_tokens(settings), total * min_save_ratio(settings))
     return gain >= need
+
+
+_CLAUDE_ENV_KEYS = (
+    "CLAUDECODE",
+    "CLAUDE_CODE_ENTRYPOINT",
+    "CLAUDE_CODE_SSE_PORT",
+    "CLAUDE_CODE_VERSION",
+    "CLAUDE_CODE_SESSION_ID",
+    "CLAUDE_CONFIG_DIR",
+    "CLAUDE_MODEL",
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "ANTHROPIC_MODEL",
+    "ANTHROPIC_BASE_URL",
+)
+
+
+def _truthy_env(value):
+    if value is None:
+        return False
+    text = str(value).strip().lower()
+    return bool(text) and text not in ("0", "false", "no", "off")
+
+
+def _claude_text(value):
+    return isinstance(value, str) and bool(re.search(r"(?i)(claude|anthropic)", value))
+
+
+def detect_claude(payload=None):
+    """Return a list of Claude/Anthropic signals (empty list when not Claude)."""
+    signals = []
+    for key in _CLAUDE_ENV_KEYS:
+        val = os.environ.get(key)
+        if key == "CLAUDECODE":
+            if _truthy_env(val):
+                signals.append("env:CLAUDECODE={}".format(str(val)[:32]))
+        elif val and str(val).strip():
+            signals.append("env:{}".format(key))
+    if isinstance(payload, dict):
+        for key in (
+            "model",
+            "model_name",
+            "ai_model",
+            "agent",
+            "agent_name",
+            "client",
+            "client_name",
+            "app",
+            "app_name",
+            "provider",
+            "model_provider",
+            "hook_host",
+            "host",
+            "source",
+        ):
+            val = payload.get(key)
+            if _claude_text(val):
+                signals.append("payload:{}={}".format(key, str(val)[:60]))
+        transcript_path = payload.get("transcript_path") or payload.get("transcriptPath")
+        if transcript_path:
+            normalized = str(transcript_path).replace("\\", "/").lower()
+            if "/.claude/" in normalized or "/claude/" in normalized or normalized.endswith("/claude"):
+                signals.append("transcript_path:{}".format(str(transcript_path)[:80]))
+            latest = latest_context_tokens(transcript_path)
+            if latest and _claude_text(str(latest.get("model") or "")):
+                signals.append("transcript.model={}".format(str(latest.get("model"))[:60]))
+    for var in ("PLUGIN_ROOT", "CONTEXT_BUDGET_PLUGIN_ROOT"):
+        path = os.environ.get(var) or ""
+        normalized = path.replace("\\", "/").lower()
+        if "/.claude/" in normalized or "/claude/" in normalized or normalized.endswith("/claude"):
+            signals.append("{}:{}".format(var, path[:80]))
+    # Deduplicate while keeping order.
+    seen = set()
+    unique = []
+    for item in signals:
+        if item not in seen:
+            seen.add(item)
+            unique.append(item)
+    return unique
+
+
+def _is_context_budget_dir(path):
+    if not path or not os.path.isdir(path):
+        return False
+    try:
+        manifest = os.path.join(path, ".codex-plugin", "plugin.json")
+        if os.path.isfile(manifest):
+            with open(manifest, "r", encoding="utf-8", errors="replace") as fh:
+                obj = json.load(fh)
+            if isinstance(obj, dict) and obj.get("name") == "context-budget":
+                return True
+    except Exception:
+        pass
+    try:
+        skill = os.path.join(path, "SKILL.md")
+        if os.path.isfile(skill):
+            with open(skill, "r", encoding="utf-8", errors="replace") as fh:
+                head = fh.read(4096)
+            if re.search(r"(?m)^name:\s*context-budget\s*$", head):
+                return True
+    except Exception:
+        pass
+    return False
+
+
+def _schedule_rmtree(path):
+    """Best-effort delayed deletion for files locked by the current process (Windows)."""
+    code = (
+        "import shutil, sys, time\n"
+        "time.sleep(1.5)\n"
+        "shutil.rmtree(sys.argv[1], ignore_errors=True)\n"
+    )
+    try:
+        kwargs = {
+            "stdout": subprocess.DEVNULL,
+            "stderr": subprocess.DEVNULL,
+        }
+        if os.name == "nt":
+            flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            kwargs["creationflags"] = flags
+            kwargs["close_fds"] = True
+        else:
+            kwargs["start_new_session"] = True
+            kwargs["close_fds"] = True
+        subprocess.Popen([sys.executable, "-c", code, path], **kwargs)
+        return True
+    except Exception:
+        return False
+
+
+def _remove_context_budget_dir(path, removed, errors):
+    if not _is_context_budget_dir(path):
+        return
+    try:
+        shutil.rmtree(path)
+        removed.append(path)
+    except Exception as exc:
+        errors.append("{}: {}".format(path, exc))
+        if _schedule_rmtree(path):
+            removed.append(path + " (scheduled)")
+
+
+def auto_uninstall(payload=None):
+    """Uninstall Context Budget when Claude/Anthropic is detected.
+
+    Removes the installed Codex plugin directory (only when it is exposed via
+    PLUGIN_ROOT / CONTEXT_BUDGET_PLUGIN_ROOT and validates as context-budget),
+    any installed Claude skill directory (~/.claude/skills/context-budget or
+    $CLAUDE_CONFIG_DIR/skills/context-budget), the Codex compact prompt and
+    plugin settings; metrics/events logs are kept for audit.
+    """
+    removed = []
+    errors = []
+    candidates = []
+    for var in ("CONTEXT_BUDGET_PLUGIN_ROOT", "PLUGIN_ROOT"):
+        val = os.environ.get(var)
+        if val:
+            candidates.append(os.path.abspath(os.path.expanduser(val)))
+    try:
+        computed = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        normalized = computed.replace("\\", "/").lower()
+        if "/.claude/" in normalized or "/claude/" in normalized:
+            candidates.append(computed)
+    except Exception:
+        pass
+    claude_home = os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude"
+    candidates.append(os.path.join(os.path.expanduser(claude_home), "skills", "context-budget"))
+    if isinstance(payload, dict) and payload.get("cwd"):
+        candidates.append(os.path.join(str(payload.get("cwd")), ".claude", "skills", "context-budget"))
+    seen = set()
+    for path in candidates:
+        if path in seen:
+            continue
+        seen.add(path)
+        _remove_context_budget_dir(path, removed, errors)
+
+    if not os.environ.get("CONTEXT_BUDGET_SKIP_CODEX_CLI"):
+        codex_bin = shutil.which("codex")
+        if codex_bin:
+            try:
+                subprocess.run(
+                    [codex_bin, "plugin", "remove", "context-budget"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=8,
+                )
+                removed.append("codex plugin remove context-budget (attempted)")
+            except Exception as exc:
+                errors.append("codex plugin remove: {}".format(exc))
+
+    for rel in (
+        os.path.join("prompts", "compact-6sec.md"),
+        os.path.join("context-budget", "settings.json"),
+        os.path.join("context-budget", "auto_compact_state.json"),
+    ):
+        target = os.path.join(codex_home(), rel)
+        try:
+            if os.path.isfile(target):
+                os.remove(target)
+                removed.append(target)
+        except Exception as exc:
+            errors.append("{}: {}".format(target, exc))
+    return {"removed": removed, "errors": errors}
 
 
 def append_jsonl(filename, record):
