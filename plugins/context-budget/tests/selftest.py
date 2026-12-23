@@ -13,6 +13,17 @@ import tempfile
 PLUGIN_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HOOKS = os.path.join(PLUGIN_ROOT, "hooks", "scripts")
 SCRIPTS = os.path.join(PLUGIN_ROOT, "scripts")
+sys.path.insert(0, HOOKS)
+import _common as c  # noqa: E402
+
+
+def make_tokens(n):
+    """Create text whose token count is exactly n (works with or without tiktoken)."""
+    for unit in (" a", " x", " the"):
+        cand = unit * n
+        if c.count_tokens(cand) == n:
+            return cand
+    return "x" * (n * 4)
 
 
 def run(script_path, payload=None, env=None):
@@ -171,6 +182,13 @@ def main():
     )
     check("install.py copies compact prompt", os.path.exists(os.path.join(tmp, "prompts", "compact-6sec.md")))
     check("install.py backs up config.toml", os.path.exists(cfg_path + ".bak"))
+    check(
+        "install.py writes realtime gate defaults",
+        settings_obj.get("realtime_compress_threshold") == 1000
+        and settings_obj.get("min_save_tokens") == 50
+        and abs(float(settings_obj.get("min_save_ratio") or 0) - 0.20) < 1e-9,
+        json.dumps(settings_obj),
+    )
 
     # 11. auto_compact_guard: below 50% is silent; >50% logs once; PostToolUse stdout=0
     transcript = os.path.join(tmp, "rollout-s1.jsonl")
@@ -265,6 +283,142 @@ def main():
     root_raw = raw.split(b"[profiles]", 1)[0]
     check("install.py CRLF preserved", r.returncode == 0 and b"\r\n" in raw and b"model_auto_compact_token_limit = 500000\r\n" in root_raw, repr(raw[:200]))
     check("install.py CRLF table untouched", b"model_auto_compact_token_limit = 999\r\n" in raw)
+
+    # 16. v0.3.1 realtime compression gate (1000 tokens + effectiveness gate)
+    tmp_rt = tempfile.mkdtemp(prefix="context-budget-rt-")
+    env_rt = dict(os.environ)
+    env_rt["CODEX_HOME"] = tmp_rt
+    env_rt["CONTEXT_BUDGET_UPDATED_TOOL_OUTPUT"] = "1"
+    rt_data = os.path.join(tmp_rt, "context-budget")
+    rt_metrics = os.path.join(rt_data, "metrics.jsonl")
+    rt_spill_dir = os.path.join(rt_data, "spill")
+
+    def rt_run(payload, extra_env=None):
+        e = dict(env_rt)
+        if extra_env:
+            e.update(extra_env)
+        return run(os.path.join(HOOKS, "post_tool_use.py"), payload, e)
+
+    def spill_files():
+        return sorted(os.listdir(rt_spill_dir)) if os.path.isdir(rt_spill_dir) else []
+
+    # below threshold: 625 tokens -> silent, no spill, no compressed
+    before = read_text(rt_metrics) if os.path.exists(rt_metrics) else ""
+    r = rt_run({"tool_name": "Bash", "tool_response": make_tokens(625)})
+    after = read_text(rt_metrics) if os.path.exists(rt_metrics) else ""
+    new_line = after[len(before):] if after.startswith(before) else after
+    check(
+        "realtime gate below threshold silent",
+        r.returncode == 0 and r.stdout == "" and not spill_files() and '"compressed"' not in new_line,
+        "stdout={} files={} metrics={}".format(repr(r.stdout[:80]), spill_files(), new_line[:200]),
+    )
+
+    # exact threshold: 1000 tokens -> boundary uses <=, still silent
+    before = read_text(rt_metrics) if os.path.exists(rt_metrics) else ""
+    r = rt_run({"tool_name": "Bash", "tool_response": make_tokens(1000)})
+    after = read_text(rt_metrics) if os.path.exists(rt_metrics) else ""
+    new_line = after[len(before):] if after.startswith(before) else after
+    check(
+        "realtime gate exact threshold silent",
+        r.returncode == 0 and r.stdout == "" and not spill_files() and '"compressed"' not in new_line,
+        "stdout={} files={} metrics={}".format(repr(r.stdout[:80]), spill_files(), new_line[:200]),
+    )
+
+    # Codex host boundary: no updatedToolOutput support -> stdout 0, no spill
+    env_codex = dict(env_rt)
+    env_codex.pop("CONTEXT_BUDGET_UPDATED_TOOL_OUTPUT", None)
+    before_files = spill_files()
+    before = read_text(rt_metrics) if os.path.exists(rt_metrics) else ""
+    r = run(
+        os.path.join(HOOKS, "post_tool_use.py"),
+        {"tool_name": "Bash", "tool_response": make_tokens(5000)},
+        env_codex,
+    )
+    after = read_text(rt_metrics) if os.path.exists(rt_metrics) else ""
+    new_line = after[len(before):] if after.startswith(before) else after
+    check(
+        "realtime gate Codex host stays silent without spill",
+        r.returncode == 0 and r.stdout == "" and spill_files() == before_files and '"compressed"' not in new_line,
+        "stdout={} files={} metrics={}".format(repr(r.stdout[:80]), spill_files(), new_line[:200]),
+    )
+
+    # above threshold: 5000 output + 10 input -> compresses, full stdout JSON <=300 tok
+    big_rt = make_tokens(5000)
+    out_tok = c.count_tokens(big_rt)
+    before = read_text(rt_metrics) if os.path.exists(rt_metrics) else ""
+    r = rt_run({"tool_name": "Bash", "tool_input": make_tokens(10), "tool_response": big_rt})
+    after = read_text(rt_metrics) if os.path.exists(rt_metrics) else ""
+    new_line = after[len(before):] if after.startswith(before) else after
+    out_json = {}
+    try:
+        out_json = json.loads(r.stdout) if r.stdout.strip() else {}
+    except Exception:
+        pass
+    updated = ((out_json.get("hookSpecificOutput") or {}).get("updatedToolOutput")) or ""
+    new_tok = c.count_tokens(r.stdout.strip()) if r.stdout.strip() else 10**9
+    files = spill_files()
+    check(
+        "realtime gate above threshold compresses",
+        r.returncode == 0
+        and "输出已落盘" in updated
+        and len(files) == 1
+        and c.count_tokens(updated) > 0,
+        "stdout={} files={}".format(r.stdout[:200], files),
+    )
+    check("realtime gate full stdout JSON <=300 tokens", new_tok <= 300, "new_tok={}".format(new_tok))
+    saved_ok = (out_tok - new_tok) >= max(50, 0.2 * out_tok)
+    check(
+        "realtime gate saves >= max(50, 20%)",
+        saved_ok,
+        "out_tok={} new_tok={} gain={}".format(out_tok, new_tok, out_tok - new_tok),
+    )
+    check(
+        "realtime gate spills full original",
+        len(files) == 1 and read_text(os.path.join(rt_spill_dir, files[0])) == big_rt,
+    )
+    check(
+        "realtime gate metrics has compressed fields",
+        '"compressed": true' in new_line
+        and '"spilled_path":' in new_line
+        and '"input_tokens":' in new_line
+        and '"output_tokens":' in new_line
+        and '"compressed_tokens":' in new_line,
+        new_line[:400],
+    )
+
+    # ineffective compression: keep huge -> summary bigger than 1050-token output -> stdout 0, no spill
+    text_1050 = make_tokens(1050)
+    before_files = spill_files()
+    before = read_text(rt_metrics) if os.path.exists(rt_metrics) else ""
+    r = rt_run(
+        {"tool_name": "Bash", "tool_response": text_1050},
+        {"CONTEXT_BUDGET_SUMMARY_KEEP_CHARS": "4000"},
+    )
+    after = read_text(rt_metrics) if os.path.exists(rt_metrics) else ""
+    new_line = after[len(before):] if before and after.startswith(before) else after
+    check(
+        "realtime gate ineffective compression skipped",
+        r.returncode == 0
+        and r.stdout == ""
+        and spill_files() == before_files
+        and '"compressed"' not in new_line,
+        "stdout={} files={} metrics={}".format(repr(r.stdout[:80]), spill_files(), new_line[:200]),
+    )
+
+    # turn gate for non-hook AIs
+    tg = {"realtime_compress_threshold": 1000, "min_save_tokens": 50, "min_save_ratio": 0.2}
+    check(
+        "turn gate below threshold skips handoff",
+        c.turn_gate_should_handoff(250, 375, 100, tg) is False,
+    )
+    check(
+        "turn gate above threshold hands off when effective",
+        c.turn_gate_should_handoff(400, 800, 200, tg) is True,
+    )
+    check(
+        "turn gate skips ineffective handoff",
+        c.turn_gate_should_handoff(400, 800, 1180, tg) is False,
+    )
 
     print("")
     if failures:
