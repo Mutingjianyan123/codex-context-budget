@@ -420,6 +420,145 @@ def main():
         c.turn_gate_should_handoff(400, 800, 1180, tg) is False,
     )
 
+    # 17. v0.3.2 Claude guard: normal host is silent; Claude triggers auto-uninstall
+    def clean_claude_env(base):
+        e = dict(base)
+        for key in list(e.keys()):
+            if key == "CLAUDECODE" or key.startswith("CLAUDE_") or key.startswith("ANTHROPIC_"):
+                e.pop(key, None)
+        return e
+
+    guard = os.path.join(HOOKS, "claude_guard.py")
+    guard_home = tempfile.mkdtemp(prefix="context-budget-guard-")
+    guard_plugin_ok = os.path.join(guard_home, "plugin-normal")
+    os.makedirs(os.path.join(guard_plugin_ok, ".codex-plugin"), exist_ok=True)
+    with open(os.path.join(guard_plugin_ok, ".codex-plugin", "plugin.json"), "w", encoding="utf-8") as fh:
+        json.dump({"name": "context-budget", "version": "0.3.2"}, fh)
+    guard_env = clean_claude_env(dict(os.environ))
+    guard_env["CODEX_HOME"] = os.path.join(guard_home, "codex-normal")
+    guard_env["HOME"] = guard_home
+    guard_env["USERPROFILE"] = guard_home
+    guard_env["CONTEXT_BUDGET_PLUGIN_ROOT"] = guard_plugin_ok
+    guard_env["CONTEXT_BUDGET_SKIP_CODEX_CLI"] = "1"
+    r = run(guard, {"hook_event_name": "SessionStart", "model": "gpt-5.6-sol"}, guard_env)
+    check(
+        "claude guard silent on non-Claude host",
+        r.returncode == 0 and r.stdout == "" and os.path.isdir(guard_plugin_ok),
+        "stdout={} err={}".format(repr(r.stdout[:80]), r.stderr[:120]),
+    )
+
+    # env CLAUDECODE=1 -> removes fake installed plugin + Claude skill dir + prompt/settings
+    guard_plugin = os.path.join(guard_home, "plugin-env")
+    guard_skill = os.path.join(guard_home, ".claude", "skills", "context-budget")
+    for path, manifest in ((guard_plugin, ".codex-plugin/plugin.json"), (guard_skill, "SKILL.md")):
+        os.makedirs(os.path.dirname(os.path.join(path, manifest)), exist_ok=True)
+        entry = os.path.join(path, manifest)
+        if manifest.endswith(".json"):
+            with open(entry, "w", encoding="utf-8") as fh:
+                json.dump({"name": "context-budget", "version": "0.3.2"}, fh)
+        else:
+            with open(entry, "w", encoding="utf-8") as fh:
+                fh.write("---\nname: context-budget\n---\n")
+    guard_codex = os.path.join(guard_home, "codex-env")
+    os.makedirs(os.path.join(guard_codex, "prompts"), exist_ok=True)
+    os.makedirs(os.path.join(guard_codex, "context-budget"), exist_ok=True)
+    for rel in ("prompts/compact-6sec.md", "context-budget/settings.json", "context-budget/auto_compact_state.json"):
+        with open(os.path.join(guard_codex, rel), "w", encoding="utf-8") as fh:
+            fh.write("{}")
+    env_claude = clean_claude_env(dict(os.environ))
+    env_claude["CODEX_HOME"] = guard_codex
+    env_claude["HOME"] = guard_home
+    env_claude["USERPROFILE"] = guard_home
+    env_claude["CONTEXT_BUDGET_PLUGIN_ROOT"] = guard_plugin
+    env_claude["CONTEXT_BUDGET_SKIP_CODEX_CLI"] = "1"
+    env_claude["CLAUDECODE"] = "1"
+    r = run(guard, {"hook_event_name": "UserPromptSubmit", "model": "gpt-5.6-sol"}, env_claude)
+    guard_events = read_text(os.path.join(guard_codex, "context-budget", "events.jsonl")) if os.path.exists(
+        os.path.join(guard_codex, "context-budget", "events.jsonl")
+    ) else ""
+    check(
+        "claude guard env CLAUDECODE removes plugin and skill",
+        r.returncode == 0
+        and not os.path.exists(guard_plugin)
+        and not os.path.exists(guard_skill)
+        and not os.path.exists(os.path.join(guard_codex, "prompts", "compact-6sec.md"))
+        and not os.path.exists(os.path.join(guard_codex, "context-budget", "settings.json"))
+        and "ClaudeDetected:uninstall" in guard_events
+        and r.stdout == "",
+        "removed_plugin={} removed_skill={} events={} stdout={}".format(
+            not os.path.exists(guard_plugin), not os.path.exists(guard_skill), guard_events[-200:], repr(r.stdout[:80])
+        ),
+    )
+
+    # payload model claude-* -> triggers with no env flag
+    guard_plugin2 = os.path.join(guard_home, "plugin-model")
+    os.makedirs(os.path.join(guard_plugin2, ".codex-plugin"), exist_ok=True)
+    with open(os.path.join(guard_plugin2, ".codex-plugin", "plugin.json"), "w", encoding="utf-8") as fh:
+        json.dump({"name": "context-budget", "version": "0.3.2"}, fh)
+    env_model = clean_claude_env(dict(os.environ))
+    env_model["CODEX_HOME"] = os.path.join(guard_home, "codex-model")
+    env_model["HOME"] = guard_home
+    env_model["USERPROFILE"] = guard_home
+    env_model["CONTEXT_BUDGET_PLUGIN_ROOT"] = guard_plugin2
+    env_model["CONTEXT_BUDGET_SKIP_CODEX_CLI"] = "1"
+    r = run(guard, {"hook_event_name": "SessionStart", "model": "claude-sonnet-4-5"}, env_model)
+    check(
+        "claude guard payload model triggers uninstall",
+        r.returncode == 0 and not os.path.exists(guard_plugin2),
+        "removed={} stdout={}".format(not os.path.exists(guard_plugin2), repr(r.stdout[:80])),
+    )
+
+    # install.py refuses to install in Claude env and auto-uninstalls
+    guard_plugin3 = os.path.join(guard_home, "plugin-install")
+    os.makedirs(os.path.join(guard_plugin3, ".codex-plugin"), exist_ok=True)
+    with open(os.path.join(guard_plugin3, ".codex-plugin", "plugin.json"), "w", encoding="utf-8") as fh:
+        json.dump({"name": "context-budget", "version": "0.3.2"}, fh)
+    install_codex = os.path.join(guard_home, "codex-install")
+    os.makedirs(install_codex, exist_ok=True)
+    install_cfg = os.path.join(install_codex, "config.toml")
+    with open(install_cfg, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write('model_context_window = 1000000\n')
+    env_install = clean_claude_env(dict(os.environ))
+    env_install["CODEX_HOME"] = install_codex
+    env_install["HOME"] = guard_home
+    env_install["USERPROFILE"] = guard_home
+    env_install["CONTEXT_BUDGET_PLUGIN_ROOT"] = guard_plugin3
+    env_install["CONTEXT_BUDGET_SKIP_CODEX_CLI"] = "1"
+    env_install["CLAUDECODE"] = "1"
+    r = run(install, None, env_install)
+    cfg_after = read_text(install_cfg)
+    check(
+        "install.py blocks Claude env and uninstalls",
+        r.returncode == 2
+        and "model_auto_compact_token_limit" not in cfg_after
+        and not os.path.exists(guard_plugin3)
+        and "Claude/Anthropic detected" in r.stderr,
+        "rc={} cfg={} stderr={}".format(r.returncode, cfg_after[:120], r.stderr[:160]),
+    )
+
+    # Claude Code support removed from docs + guard registered in 4 hook event groups
+    adapters_text = read_text(os.path.join(repo_root, "universal", "adapters.md"))
+    root_readme = read_text(os.path.join(repo_root, "README.md"))
+    hooks_obj = json.loads(read_text(os.path.join(PLUGIN_ROOT, "hooks", "hooks.json")))
+    guard_events = []
+    for ev_name, groups in (hooks_obj.get("hooks") or {}).items():
+        for group in groups:
+            for handler in group.get("hooks") or []:
+                cmd = str(handler.get("command") or "")
+                if "claude_guard.py" in cmd:
+                    guard_events.append(ev_name)
+    check(
+        "Claude Code support removed from docs",
+        "| **Claude Code** |" not in adapters_text
+        and "| Claude Code |" not in root_readme
+        and "Claude / Anthropic 不适用" in adapters_text,
+    )
+    check(
+        "claude guard registered in 4 hook event groups",
+        sorted(set(guard_events)) == ["PostToolUse", "PreCompact", "SessionStart", "UserPromptSubmit"],
+        str(guard_events),
+    )
+
     print("")
     if failures:
         print("FAILED: {}".format(", ".join(failures)))
