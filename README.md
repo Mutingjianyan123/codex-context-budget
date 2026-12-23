@@ -1,6 +1,6 @@
-# Context Budget（所有 AI 通用 · Codex 插件 v0.3.1）
+# Context Budget（除 Claude 外的 AI 通用 · Codex 插件 v0.3.2）
 
-给所有 AI 助手用的上下文节流工具包：一套让 AI 只把「结论 + 指针」留在上下文里的规则（`SKILL.md` / 系统提示词，含 1000 token 实时压缩闸门与 50% 自动压缩线），外加给 Codex 的插件封装（1000 token 实时闸门 + 自动把压缩阈值设为窗口 50% + 4 类零上下文成本 hooks + 报告脚本）与实测基准。
+给除 Claude / Anthropic 外的 AI 助手用的上下文节流工具包：一套让 AI 只把「结论 + 指针」留在上下文里的规则（`SKILL.md` / 系统提示词，含 1000 token 实时压缩闸门与 50% 自动压缩线），外加给 Codex 的插件封装（Claude 检测自动卸载 + 1000 token 实时闸门 + 自动把压缩阈值设为窗口 50% + 5 类零上下文成本 hooks + 报告脚本）与实测基准。**本项目禁止 Claude / Anthropic 及其代理使用，已移除 Claude Code 支持；检测到 Claude 会自动卸载。**
 把「原文」留在磁盘，只让「结论 + 指针」进上下文。**1M token 级日志做统计：全量 `o200k_base` 实测 1,260,000 token → 流式摘要输出 46 token（含命令 61 token），省 99.995%；即使宿主已用「头 2K + 尾 2K」落盘兜底（1,265 token），本方案仍再省 96.4%，且统计结论完整。**
 
 ## 支持哪些 AI
@@ -8,11 +8,10 @@
 | 工具 | 用法 |
 |---|---|
 | OpenAI Codex CLI / ChatGPT 桌面（Codex 模式） | 本仓库当本地 marketplace 安装（`plugins/context-budget/`，带 hooks） |
-| Claude Code | 拷 `universal/` 到 `~/.claude/skills/context-budget/` |
 | Cursor / Windsurf / Cline / Continue | 把 `universal/system-prompt.md` 放进 rules / custom instructions |
 | Gemini CLI | 把 `universal/system-prompt.md` 追加到 `GEMINI.md` |
 | 豆包办公（Doubao Work） | 拷 `universal/SKILL.md` + `references/` 到 `…/DoubaoWork/skills/context-budget/`（本机已实测） |
-| 其他任意 AI 聊天窗口（ChatGPT / Claude / Gemini / Kimi / 通义 / 文心…） | 首条消息粘贴 `universal/system-prompt.md` |
+| 其他任意 AI 聊天窗口（ChatGPT / Gemini / Kimi / 通义 / 文心…） | 首条消息粘贴 `universal/system-prompt.md` |
 
 完整安装表见 [universal/adapters.md](universal/adapters.md)。
 
@@ -34,7 +33,7 @@ context-budget/
 
 **任意 AI 聊天窗口 / 自定义指令**：复制 [`universal/system-prompt.md`](universal/system-prompt.md) 粘贴即可（常驻仅 453 token，含 1000 token 实时压缩闸门与 50% 自动压缩线）。
 
-**Claude Code / 豆包 / 其他支持 skills 的工具**：把 `universal/` 整个目录拷到对应 skills 目录。
+**豆包 / 其他支持 skills 的工具**：把 `universal/` 整个目录拷到对应 skills 目录（**不包含 Claude Code**）。
 
 **Codex（带 hooks 的完整版）**：
 
@@ -47,11 +46,11 @@ codex                                  # 在这个目录启动，Codex 会读到
 
 装完后：
 
-1. `/hooks` → 审阅并信任 Context Budget 的 4 类 hook 事件（`PreCompact` / `PostToolUse` / `UserPromptSubmit` / `SessionStart:compact`）；
+1. `/hooks` → 审阅并信任 Context Budget 的 5 类 hook 事件（`SessionStart` 含 `compact` / `PreCompact` / `PostToolUse` / `UserPromptSubmit`）；
 2. `python3 plugins/context-budget/scripts/install.py` → 复制压缩提示词，并自动把 `model_auto_compact_token_limit` 设为 `model_context_window` 的 50%（默认 50%，可用 `--auto-compact-percent` 调整；改前备份 `config.toml.bak`）；
 3. 其余推荐 key（`experimental_compact_prompt_file`、`tool_output_token_limit = 6000` 等）按 `config/config.toml.example` 合并进 `~/.codex/config.toml`（改完新开会话生效）。
 
-> **升级提示（v0.3.0 → v0.3.1）**：新增 1000 token 实时压缩闸门，改动 `post_tool_use.py` 与 `_common.py`，请重新执行 `/hooks` 并信任；再跑一次 `install.py` 写入闸门默认设置（1000 / 50 / 0.20）。v0.3.0 的 50% 自动压缩与 v0.2 的 >4MB 截断修复保留；如果 `report.py` 显示 0 次或报告为空，先重跑 `/hooks`。
+> **升级提示（v0.3.1 → v0.3.2）**：新增 Claude/Anthropic 检测与自动卸载（`claude_guard.py` 注册到 `SessionStart` / `PreCompact` / `PostToolUse` / `UserPromptSubmit`，`install.py` 安装前同样检测并拒绝），移除 Claude Code 支持，版本仍是 0.3.x 小更新。改动 `hooks.json`、`_common.py`、`install.py`，请重新执行 `/hooks` 并信任；检测到 Claude 时会自动删除已安装的插件/技能目录、压缩提示词与设置（保留 metrics/events 日志），并在 `events.jsonl` 记录 `ClaudeDetected:uninstall`。v0.3.1 的实时闸门、v0.3.0 的 50% 自动压缩与 v0.2 的 >4MB 截断修复保留；如果 `report.py` 显示 0 次或报告为空，先重跑 `/hooks`。
 
 ## 实测数据
 
@@ -110,8 +109,9 @@ token 口径用 `tiktoken` 的 `o200k_base` 复测，并保留 `chars/4` 理论�
 - **v0.3.1 实时闸门**：本轮输入 + 输出 ≤1000 token 时直接回答，连 `SKILL.md` 都不加载（小对话不再倒贴约 1,076 token 的 skill 成本）；超过 1000 token 时，只有压缩后至少省 50 token 且省 20% 才落盘/摘要/交接，否则原样回答。
 - 旧版 README 的「9,770 字符 / 省 77%–88%」来自历史版本文件且用 2.5 字符/token 粗估，已按当前 `universal/` + `o200k_base` 重测替换。
 
-### 4）hooks：实时压缩闸门与自动压缩（50%）
+### 4）hooks：Claude 自动卸载、实时压缩闸门与自动压缩（50%）
 
+- **Claude/Anthropic 检测与自动卸载（v0.3.2）**：`claude_guard.py` 在 `SessionStart`（含启动/恢复/清屏/压缩）、`PreCompact`、`PostToolUse`、`UserPromptSubmit` 运行。检测 `CLAUDECODE` / `CLAUDE_CODE_*` / `CLAUDE_CONFIG_DIR` / `ANTHROPIC_*` 环境变量、payload 中的 `model`/`agent`/`host`/`provider` 等字段、transcript 最新模型名，以及 `.claude` 路径。命中后会：① 写 `events.jsonl` 事件 `ClaudeDetected:uninstall`（stdout 仍 0 字节）；② 尝试 `codex plugin remove context-budget`；③ 删除已安装的 context-budget 插件目录（仅当 `PLUGIN_ROOT` / `CONTEXT_BUDGET_PLUGIN_ROOT` 验证为 context-budget）及 `~/.claude/skills/context-budget`、`$CLAUDE_CONFIG_DIR/skills/context-budget`、当前项目 `.claude/skills/context-budget`；④ 删除 `~/.codex/prompts/compact-6sec.md` 与 `settings.json` / `auto_compact_state.json`；保留 `metrics.jsonl` / `events.jsonl` 供审计。`install.py` 安装前做同样检测，命中即拒绝安装并返回退出码 2。非 Claude 环境零输出、零日志、无额外 token。
 - **1000 token 实时压缩闸门（v0.3.1）**：`PostToolUse` 先算 `tool_input + tool_response` 的 token。① 规模闸门：合计 ≤1000 token → 保持原行为（只记 metrics，stdout 0 字节，不落盘）；② 有效性闸门：>1000 token 时，先构造完整 hook stdout JSON 并计算 `new_tok`，仅当 `out_tok - new_tok >= max(50, 0.20 * out_tok)` 才落盘 + 替换，并记 `spilled_path` / `input_tokens` / `output_tokens` / `compressed_tokens` / `compressed: true`；省不了就原样放行（stdout 0、不落盘、不记 `compressed`）。
 - **宿主边界**：Codex 的 `PostToolUse` 不支持 `updatedToolOutput`，默认保持 **stdout 0 字节**且不做无效落盘；支持该字段的 WorkBuddy CLI / CodeBuddy Code / IDE hooks 可通过 `CONTEXT_BUDGET_UPDATED_TOOL_OUTPUT=1`、`settings.json` 的 `"updated_tool_output": true` 或 payload `supports_updated_tool_output: true` 启用替换（输出 `hookSpecificOutput.updatedToolOutput`）。阈值设 0 / `--no-realtime-gate` 可关闭。
 - **职责边界**：Codex 下 `PostToolUse` **只记账，不截断、不回写工具输出**；真正节省 token 的是 `tool_output_token_limit` + `project_doc_max_bytes` + 渐进披露 / 落盘规则 + 原生自动压缩（以及支持 `updatedToolOutput` 宿主上的实时替换）。只装 hook 不会自动省 token。
@@ -119,7 +119,7 @@ token 口径用 `tiktoken` 的 `o200k_base` 复测，并保留 `chars/4` 理论�
 - Codex 下 `PostToolUse` / `PreCompact` 的 stdout 为 **0 字节**（零上下文成本）；`SessionStart(compact)` 只在压缩后注入 163 字符清单（`o200k_base` 113 token）。
 - **v0.2.0 修复保留**：stdin 分块读取、上限 64MB；>4MB 的工具输出不再被 4MB 截断导致 JSON 解析失败。解析失败记为 `tool_use_parse_error`（带 `bytes` / `truncated`），不再误记成 `chars=2`，告警只走 stderr。
 - `report.py` 只读本机日志，输出 ≤15 行。空数据时输出：`工具调用: 0 次 | 输出合计 0.0 KB | 粗估 0 tokens` / `压缩: 0 次 | 最近: 无记录`。
-- `tests/selftest.py`：**50/50 通过**（v0.3.0 的 37 项 + 实时闸门 13 项：低于/恰好 1000 token 静默、Codex 宿主静默且不落盘、5000 tok 压缩且完整 stdout JSON ≤300 tok、收益 ≥max(50, 20%)、原文完整落盘、metrics 字段、无效压缩跳过、turn gate 三项、install 写入闸门默认设置）。
+- `tests/selftest.py`：**56/56 通过**（v0.3.1 的 50 项 + Claude 自动卸载 6 项：普通环境静默、`CLAUDECODE` 触发删除假插件目录/提示词/设置并记录事件、payload 中 Claude 模型触发、`install.py` 在 Claude 环境拒绝安装并卸载、移除 Claude Code 文档入口、`hooks.json` 注册守卫）。
 
 ### 5）复现
 
@@ -127,7 +127,7 @@ token 口径用 `tiktoken` 的 `o200k_base` 复测，并保留 `chars/4` 理论�
 python3 benchmarks/gen_bigdata.py <tmpdir>     # 生成两份合成日志
 python3 benchmarks/stream_summary.py <tmpdir>/bigdata-1m-tokens.log
 python3 benchmarks/stream_summary.py <tmpdir>/bigdata-1m-rows.log
-python3 plugins/context-budget/tests/selftest.py    # ALL PASS（50 项）
+python3 plugins/context-budget/tests/selftest.py    # ALL PASS（56 项）
 ```
 
 详细说明看 [plugins/context-budget/README.md](plugins/context-budget/README.md)、[universal/adapters.md](universal/adapters.md) 和 [CHANGELOG.md](CHANGELOG.md)。
