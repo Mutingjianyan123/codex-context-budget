@@ -4,13 +4,14 @@
 
 | 平台 / 工具 | 怎么装 |
 |---|---|
-| **OpenAI Codex CLI / ChatGPT 桌面（Codex 模式）** | 本仓库就是本地 marketplace：`codex plugin add context-budget@context-budget-local`，或在 `/plugins` 里添加本目录；装完在 `/hooks` 信任 4 类 hook 事件，并运行 `plugins/context-budget/scripts/install.py`（自动把自动压缩阈值设为窗口 50%，并写入 1000 token 实时压缩闸门默认设置）。也可直接用通用版：把 `universal/` 拷到 `~/.codex/skills/context-budget/` |
-| **Claude Code** | 把 `universal/` 拷到 `~/.claude/skills/context-budget/`（项目级：`.claude/skills/context-budget/`），自动加载 `SKILL.md`；或把 `universal/system-prompt.md` 追加到 `CLAUDE.md` |
+| **OpenAI Codex CLI / ChatGPT 桌面（Codex 模式）** | 本仓库就是本地 marketplace：`codex plugin add context-budget@context-budget-local`，或在 `/plugins` 里添加本目录；装完在 `/hooks` 信任 5 类 hook 事件，并运行 `plugins/context-budget/scripts/install.py`（自动把自动压缩阈值设为窗口 50%，并写入 1000 token 实时压缩闸门默认设置）。也可直接用通用版：把 `universal/` 拷到 `~/.codex/skills/context-budget/` |
 | **Cursor / Windsurf / Cline / Continue** | 把 `universal/system-prompt.md` 粘进 `.cursor/rules/context-budget.mdc`（frontmatter 加 `alwaysApply: true`）、`.windsurfrules`、`.clinerules` 或各自的 Custom Instructions |
 | **Gemini CLI** | 把 `universal/system-prompt.md` 追加到项目根 `GEMINI.md` 或 `~/.gemini/GEMINI.md` |
 | **豆包办公（Doubao Work）** | 把 `universal/SKILL.md` + `references/` + `prompts/` 拷到 `…/DoubaoWork/skills/context-budget/`（已在本机实测，见 README 数据） |
-| **任意 AI 聊天窗口**（ChatGPT / Claude / Gemini / Kimi / 通义 / 文心…） | 新对话第一条消息粘贴 `universal/system-prompt.md`，或粘进「自定义指令 / Custom Instructions / Project 指令」 |
+| **任意 AI 聊天窗口**（ChatGPT / Gemini / Kimi / 通义 / 文心…） | 新对话第一条消息粘贴 `universal/system-prompt.md`，或粘进「自定义指令 / Custom Instructions / Project 指令」 |
 | **API / 自建 Agent** | 把 `universal/system-prompt.md` 放进 system prompt；支持 skills 目录的框架直接放 `universal/` |
+
+> **Claude / Anthropic 不适用**：本项目许可证禁止 Claude / Anthropic 及其代理使用，已移除 Claude Code 支持。Codex 插件内置 `claude_guard.py`，检测到 Claude/Anthropic 环境、模型或 `.claude` 技能目录时会自动卸载插件与相关技能。
 
 ## 常驻成本最低的用法（推荐）
 
@@ -21,7 +22,7 @@
 
 ## 只针对 Codex 的额外能力（可选）
 
-`plugins/context-budget/` 里的 4 类 hooks（`PreCompact` / `PostToolUse` / `UserPromptSubmit` / `SessionStart:compact`）、1000 token 实时压缩闸门（`PostToolUse`）、`scripts/report.py` 与 `scripts/install.py` 的 50% 阈值写入是 Codex 插件事件机制的封装；其他 AI 工具没有同名事件，不装也不影响通用规则生效（实时闸门与 50% 自动压缩线靠 `SKILL.md` / `system-prompt.md` 的规则执行）。
+`plugins/context-budget/` 里的 5 类 hooks（`SessionStart`（含 `compact`）/`PreCompact`/`PostToolUse`/`UserPromptSubmit`，其中 `SessionStart` 启动时的 `claude_guard.py` 负责检测 Claude/Anthropic 并自动卸载）、1000 token 实时压缩闸门（`PostToolUse`）、`scripts/report.py` 与 `scripts/install.py` 的 50% 阈值写入是 Codex 插件事件机制的封装；其他 AI 工具没有同名事件，不装也不影响通用规则生效（实时闸门与 50% 自动压缩线靠 `SKILL.md` / `system-prompt.md` 的规则执行）。
 
 ## 通用版里的路径
 

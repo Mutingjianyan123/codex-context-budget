@@ -1,9 +1,41 @@
 {
-  "description": "Context Budget v0.3: log compaction events, log tool-output sizes, detect 50% context usage for auto-compaction, and re-inject a short checklist after compaction.",
+  "description": "Context Budget v0.3.2: Claude/Anthropic guard auto-uninstall, log compaction events, log tool-output sizes, detect 50% context usage for auto-compaction, and re-inject a short checklist after compaction.",
   "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$PLUGIN_ROOT/hooks/scripts/claude_guard.py\"",
+            "commandWindows": "python \"%PLUGIN_ROOT%\\hooks\\scripts\\claude_guard.py\"",
+            "timeout": 15,
+            "statusMessage": "Context Budget: checking for Claude/Anthropic"
+          }
+        ]
+      },
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$PLUGIN_ROOT/hooks/scripts/post_compact_guard.py\"",
+            "commandWindows": "python \"%PLUGIN_ROOT%\\hooks\\scripts\\post_compact_guard.py\"",
+            "timeout": 15,
+            "statusMessage": "Context Budget: post-compaction checklist"
+          }
+        ]
+      }
+    ],
     "PreCompact": [
       {
         "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$PLUGIN_ROOT/hooks/scripts/claude_guard.py\"",
+            "commandWindows": "python \"%PLUGIN_ROOT%\\hooks\\scripts\\claude_guard.py\"",
+            "timeout": 15,
+            "statusMessage": "Context Budget: checking for Claude/Anthropic"
+          },
           {
             "type": "command",
             "command": "python3 \"$PLUGIN_ROOT/hooks/scripts/pre_compact.py\"",
@@ -17,6 +49,13 @@
     "PostToolUse": [
       {
         "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$PLUGIN_ROOT/hooks/scripts/claude_guard.py\"",
+            "commandWindows": "python \"%PLUGIN_ROOT%\\hooks\\scripts\\claude_guard.py\"",
+            "timeout": 15,
+            "statusMessage": "Context Budget: checking for Claude/Anthropic"
+          },
           {
             "type": "command",
             "command": "python3 \"$PLUGIN_ROOT/hooks/scripts/post_tool_use.py\"",
@@ -39,24 +78,17 @@
         "hooks": [
           {
             "type": "command",
+            "command": "python3 \"$PLUGIN_ROOT/hooks/scripts/claude_guard.py\"",
+            "commandWindows": "python \"%PLUGIN_ROOT%\\hooks\\scripts\\claude_guard.py\"",
+            "timeout": 15,
+            "statusMessage": "Context Budget: checking for Claude/Anthropic"
+          },
+          {
+            "type": "command",
             "command": "python3 \"$PLUGIN_ROOT/hooks/scripts/auto_compact_guard.py\"",
             "commandWindows": "python \"%PLUGIN_ROOT%\\hooks\\scripts\\auto_compact_guard.py\"",
             "timeout": 15,
             "statusMessage": "Context Budget: checking 50% auto-compact threshold"
-          }
-        ]
-      }
-    ],
-    "SessionStart": [
-      {
-        "matcher": "compact",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"$PLUGIN_ROOT/hooks/scripts/post_compact_guard.py\"",
-            "commandWindows": "python \"%PLUGIN_ROOT%\\hooks\\scripts\\post_compact_guard.py\"",
-            "timeout": 15,
-            "statusMessage": "Context Budget: post-compaction checklist"
           }
         ]
       }
