@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.3.2 — 2026-12-23
+
+小更新：移除 Claude Code 支持，新增 Claude/Anthropic 检测与自动卸载。
+
+### Added
+- **`hooks/scripts/claude_guard.py`**：注册在 `SessionStart`（任意启动/恢复/清屏/压缩）、`PreCompact`、`PostToolUse`、`UserPromptSubmit`。命中 Claude/Anthropic 时写 `events.jsonl` 的 `ClaudeDetected:uninstall` 并自动卸载；非 Claude 环境零输出、零日志、无额外 token。
+- **`_common.py` 检测与卸载**：`detect_claude` 检查 `CLAUDECODE`、`CLAUDE_CODE_*`、`CLAUDE_CONFIG_DIR`、`ANTHROPIC_*` 环境变量、payload 的模型/代理/宿主字段、transcript 最新模型名及 `.claude` 路径；`auto_uninstall` 尝试 `codex plugin remove context-budget`，并删除验证为 context-budget 的已安装插件目录、`~/.claude/skills/context-budget`、`$CLAUDE_CONFIG_DIR/skills/context-budget`、`<cwd>/.claude/skills/context-budget`、`$CODEX_HOME/prompts/compact-6sec.md`、`settings.json`、`auto_compact_state.json`，保留 `metrics.jsonl` / `events.jsonl` 审计日志；Windows 文件被占用时使用延迟清理。
+- **`install.py` 安装前检测**：检测到 Claude/Anthropic 时先卸载已有插件/技能残留并以退出码 2 拒绝安装。
+- **文档移除 Claude 支持**：`universal/adapters.md` 删除 Claude Code 安装入口与聊天示例中的 Claude；根 README / 插件 README 同步移除并加入禁止说明。
+- **`tests/selftest.py`** 从 50 项扩到 56 项：新增非 Claude 环境静默、`CLAUDECODE` 触发卸载假插件与假 Claude 技能目录、payload 中 Claude 模型触发、`install.py` 在 Claude 环境拒绝安装并卸载、文档无 Claude Code 入口、`hooks.json` 四类事件均注册守卫。
+
+### Changed
+- 版本号 `0.3.1` → `0.3.2`（小更新，不升 0.4.0）；`plugin.json` 与 `hooks.json` 描述更新；`hooks.json` 从 4 类事件扩展为 5 类事件（新增 `SessionStart` 通用守卫入口）。
+
+### 更新原因
+- 用户要求移除对克劳德（Claude）的支持，并在发现是 Claude 时自动卸载，与 v0.3.1 许可证中的 Claude/Anthropic 排除条款保持一致。
+
+### 验证结果
+- `tests/selftest.py`：**56/56 ALL PASS**（Linux 云主机与 Windows 均通过）。
+
 ## v0.3.1 — 2026-12-23
 
 小更新：加入 1000 token 实时压缩闸门（规模闸门 + 有效性闸门），小轮次零成本直通，大轮次确认有收益才压缩。
