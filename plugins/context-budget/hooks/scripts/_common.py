@@ -14,13 +14,116 @@ def codex_home():
     return os.path.expanduser(raw)
 
 
-def data_dir():
-    d = os.path.join(codex_home(), "context-budget")
+DATA_DIR_ENV = "CONTEXT_BUDGET_DATA_DIR"
+_DATA_DIR_KEYS = ("context_budget_data_dir", "context_budget_store_dir")
+_ENSURED_DIRS = set()
+
+
+def default_data_dir():
+    """Default store dir: $CODEX_HOME/context-budget (usually on the system drive)."""
+    return os.path.join(codex_home(), "context-budget")
+
+
+def normalize_dir_arg(raw):
+    """Normalise a user-supplied directory (env/config/CLI) to an absolute path, or ''."""
+    if raw is None or isinstance(raw, (bool, int, float)) or not isinstance(raw, str):
+        return ""
+    text = raw.strip().strip("\"'").strip()
+    if not text:
+        return ""
     try:
-        os.makedirs(d, exist_ok=True)
+        text = os.path.expandvars(os.path.expanduser(text))
+    except Exception:
+        return ""
+    if not text or text in (".", ".."):
+        return ""
+    return os.path.abspath(os.path.normpath(text))
+
+
+def _pointer_dir():
+    """Optional pointer file ($CODEX_HOME/context-budget/store_path.txt) -> custom dir."""
+    pointer = os.path.join(default_data_dir(), "store_path.txt")
+    try:
+        if not os.path.isfile(pointer):
+            return ""
+        with open(pointer, "r", encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                s = line.strip()
+                if not s or s.startswith("#"):
+                    continue
+                return normalize_dir_arg(s)
     except Exception:
         pass
-    return d
+    return ""
+
+
+def configured_data_dir():
+    """Custom store dir from env / config.toml / pointer file. Returns (path, source)."""
+    env_dir = normalize_dir_arg(os.environ.get(DATA_DIR_ENV))
+    if env_dir:
+        return env_dir, "env:" + DATA_DIR_ENV
+    try:
+        cfg = read_config()
+    except Exception:
+        cfg = {}
+    for key in _DATA_DIR_KEYS:
+        if key in cfg:
+            val = normalize_dir_arg(cfg.get(key))
+            if val:
+                return val, "config:" + key
+    ptr = _pointer_dir()
+    if ptr:
+        return ptr, "pointer:store_path.txt"
+    return "", ""
+
+
+def ensure_dir_writable(path):
+    """Create `path` if needed and verify it is a writable directory. Returns (ok, error)."""
+    if not path:
+        return False, "empty path"
+    try:
+        if os.path.exists(path) and not os.path.isdir(path):
+            return False, "exists and is not a directory"
+        os.makedirs(path, exist_ok=True)
+        probe = os.path.join(path, ".cb_write_test_{}".format(os.getpid()))
+        with open(probe, "w", encoding="utf-8") as fh:
+            fh.write("ok")
+        try:
+            os.remove(probe)
+        except Exception:
+            pass
+        return True, ""
+    except Exception as exc:
+        return False, str(exc)
+
+
+def data_dir():
+    """Context Budget store dir (spill dumps, metrics/events logs, state, settings).
+
+    Priority (v0.3.3):
+      1. $CONTEXT_BUDGET_DATA_DIR
+      2. config.toml root key `context_budget_data_dir` (or `context_budget_store_dir`)
+      3. $CODEX_HOME/context-budget/store_path.txt pointer file
+      4. default $CODEX_HOME/context-budget
+    A custom dir that cannot be created or written falls back to the default dir,
+    so hooks never crash on an unmounted / read-only non-system drive.
+    """
+    custom, _src = configured_data_dir()
+    target = custom or default_data_dir()
+    if target in _ENSURED_DIRS and os.path.isdir(target):
+        return target
+    ok, _err = ensure_dir_writable(target)
+    if ok:
+        _ENSURED_DIRS.add(target)
+        return target
+    if custom:
+        fallback = default_data_dir()
+        try:
+            os.makedirs(fallback, exist_ok=True)
+        except Exception:
+            pass
+        return fallback
+    return target
 
 
 def utc_now():
