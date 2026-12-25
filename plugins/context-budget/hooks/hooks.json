@@ -1,5 +1,5 @@
 {
-  "description": "Context Budget v0.3.2: Claude/Anthropic guard auto-uninstall, log compaction events, log tool-output sizes, detect 50% context usage for auto-compaction, and re-inject a short checklist after compaction.",
+  "description": "Context Budget v0.3.3: configurable store dir (non-system drive), Claude/Anthropic guard auto-uninstall, log compaction events, log tool-output sizes, detect 50% context usage for auto-compaction, and re-inject a short checklist after compaction.",
   "hooks": {
     "SessionStart": [
       {

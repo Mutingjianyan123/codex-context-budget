@@ -27,4 +27,4 @@ description: 当任务涉及大范围代码/文件勘查、处理长日志或大
 ## 配套脚本（可选）
 
 - `benchmarks/stream_summary.py <file>`：超大文件流式统计示例（4 MB 日志只输出约 110 字符）。
-- `plugins/context-budget/scripts/report.py`：Codex 侧 hook 用量报告（`.codex/context-budget/*.jsonl`）。
+- `plugins/context-budget/scripts/report.py`：Codex 侧 hook 用量报告（默认 `.codex/context-budget/*.jsonl`，可用 `context_budget_data_dir` / `CONTEXT_BUDGET_DATA_DIR` 指到非系统盘）。

@@ -1,13 +1,23 @@
 #!/usr/bin/env python3
 """Summarise Context Budget logs: tool output sizes and compaction events.
 
-Usage: python3 scripts/report.py [--json]
-Reads only ~/.codex/context-budget/{metrics,events}.jsonl (respects CODEX_HOME).
+Usage: python3 scripts/report.py [--json] [--dir]
+Reads the store dir: $CONTEXT_BUDGET_DATA_DIR, else config.toml
+`context_budget_data_dir`, else $CODEX_HOME/context-budget (respects CODEX_HOME).
+With --dir it prints only the resolved store directory.
 """
 import argparse
 import json
 import os
 import sys
+
+_HOOKS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hooks", "scripts")
+if _HOOKS not in sys.path:
+    sys.path.insert(0, _HOOKS)
+try:
+    import _common as _cb
+except Exception:  # pragma: no cover - report must never break
+    _cb = None
 
 
 def codex_home():
@@ -15,6 +25,8 @@ def codex_home():
 
 
 def data_dir():
+    if _cb is not None:
+        return _cb.data_dir()
     return os.path.join(codex_home(), "context-budget")
 
 
@@ -47,7 +59,12 @@ def kb(n):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--json", action="store_true", help="print JSON instead of text")
+    parser.add_argument("--dir", action="store_true", help="print the resolved store directory only")
     args = parser.parse_args()
+
+    if args.dir:
+        print(data_dir())
+        return 0
 
     metrics = load_jsonl("metrics.jsonl")
     events = load_jsonl("events.jsonl")
@@ -67,6 +84,7 @@ def main():
     compactions = [e for e in events if e.get("event") == "PreCompact"]
 
     summary = {
+        "store_dir": data_dir(),
         "tool_calls": len(calls),
         "output_kb": kb(total_chars),
         "approx_tokens": int(total_chars / 2.5),

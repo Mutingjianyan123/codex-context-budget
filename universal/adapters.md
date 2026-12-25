@@ -7,7 +7,7 @@
 | **OpenAI Codex CLI / ChatGPT 桌面（Codex 模式）** | 本仓库就是本地 marketplace：`codex plugin add context-budget@context-budget-local`，或在 `/plugins` 里添加本目录；装完在 `/hooks` 信任 5 类 hook 事件，并运行 `plugins/context-budget/scripts/install.py`（自动把自动压缩阈值设为窗口 50%，并写入 1000 token 实时压缩闸门默认设置）。也可直接用通用版：把 `universal/` 拷到 `~/.codex/skills/context-budget/` |
 | **Cursor / Windsurf / Cline / Continue** | 把 `universal/system-prompt.md` 粘进 `.cursor/rules/context-budget.mdc`（frontmatter 加 `alwaysApply: true`）、`.windsurfrules`、`.clinerules` 或各自的 Custom Instructions |
 | **Gemini CLI** | 把 `universal/system-prompt.md` 追加到项目根 `GEMINI.md` 或 `~/.gemini/GEMINI.md` |
-| **豆包办公（Doubao Work）** | 把 `universal/SKILL.md` + `references/` + `prompts/` 拷到 `…/DoubaoWork/skills/context-budget/`（已在本机实测，见 README 数据） |
+| **豆包办公（Doubao Work）** | 把 `universal/SKILL.md` + `references/` + `prompts/` 拷到 `…/DoubaoWork/skills/context-budget/` |
 | **任意 AI 聊天窗口**（ChatGPT / Gemini / Kimi / 通义 / 文心…） | 新对话第一条消息粘贴 `universal/system-prompt.md`，或粘进「自定义指令 / Custom Instructions / Project 指令」 |
 | **API / 自建 Agent** | 把 `universal/system-prompt.md` 放进 system prompt；支持 skills 目录的框架直接放 `universal/` |
 
