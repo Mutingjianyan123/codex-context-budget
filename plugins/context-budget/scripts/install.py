@@ -4,12 +4,20 @@
 Copies the 6-section compact prompt into $CODEX_HOME/prompts/, sets
 model_auto_compact_token_limit to 50% of model_context_window in
 $CODEX_HOME/config.toml (existing config is backed up to config.toml.bak), and
-writes $CODEX_HOME/context-budget/settings.json for the auto-compact guard.
+writes settings.json for the auto-compact guard.
+
+v0.3.3: the store dir (spill dumps, metrics/events logs, state, settings) is
+configurable and may live on a non-system drive, e.g.
+`install.py --data-dir D:\\CodexContextBudget`. It is persisted as the root key
+`context_budget_data_dir` in config.toml (and a store_path.txt pointer under
+$CODEX_HOME/context-budget for hosts that do not read config.toml). Hooks also
+honour the CONTEXT_BUDGET_DATA_DIR env var. Unusable paths warn and fall back
+to the default store dir.
 
 Usage:
   python3 scripts/install.py [--codex-home PATH] [--force]
                             [--auto-compact-percent 50] [--context-window N]
-                            [--no-config]
+                            [--data-dir PATH | --reset-data-dir] [--no-config]
 """
 import argparse
 import json
@@ -22,6 +30,11 @@ HOOKS_SCRIPTS = os.path.join(PLUGIN_ROOT, "hooks", "scripts")
 if HOOKS_SCRIPTS not in sys.path:
     sys.path.insert(0, HOOKS_SCRIPTS)
 import _common as cb  # noqa: E402
+
+
+def _toml_string(text):
+    """TOML basic string for a path (forward slashes so Windows paths need no escaping)."""
+    return json.dumps(str(text).replace("\\", "/"), ensure_ascii=False)
 
 
 def _root_end(lines):
@@ -105,6 +118,17 @@ def main():
         "--no-config",
         action="store_true",
         help="do not edit config.toml; only write settings.json and print the values",
+    )
+    parser.add_argument(
+        "--data-dir",
+        default=None,
+        help="custom store dir for spill dumps / logs / state, e.g. D:\\CodexContextBudget "
+        "(default: $CODEX_HOME/context-budget)",
+    )
+    parser.add_argument(
+        "--reset-data-dir",
+        action="store_true",
+        help="drop the custom store dir and go back to $CODEX_HOME/context-budget",
     )
     parser.add_argument(
         "--realtime-threshold",
@@ -203,6 +227,51 @@ def main():
         "min_save_tokens": args.min_save_tokens,
         "min_save_ratio": args.min_save_ratio,
     }
+
+    # ── v0.3.3 store dir (custom / non-system drive) ───────────────────
+    default_dir = os.path.join(home, "context-budget")
+    pointer_file = os.path.join(default_dir, "store_path.txt")
+    custom_dir = None
+    if args.reset_data_dir:
+        print("[ok] store dir reset to default: {}".format(default_dir))
+    elif args.data_dir:
+        cand = cb.normalize_dir_arg(args.data_dir)
+        ok, err = cb.ensure_dir_writable(cand)
+        if ok:
+            custom_dir = cand
+            print("[ok] custom store dir: {}".format(cand))
+        else:
+            print(
+                "[warn] custom store dir {!r} is unusable ({}); falling back to default {}".format(
+                    args.data_dir, err or "invalid path", default_dir
+                ),
+                file=sys.stderr,
+            )
+    else:
+        prev_home = os.environ.get("CODEX_HOME")
+        os.environ["CODEX_HOME"] = home
+        try:
+            existing, source = cb.configured_data_dir()
+        finally:
+            if prev_home is None:
+                os.environ.pop("CODEX_HOME", None)
+            else:
+                os.environ["CODEX_HOME"] = prev_home
+        if existing and not source.startswith("env:"):
+            ok, err = cb.ensure_dir_writable(existing)
+            if ok:
+                custom_dir = existing
+                print("[ok] keeping custom store dir ({}): {}".format(source, existing))
+            else:
+                print(
+                    "[warn] store dir {} ({}) is unusable ({}); falling back to default {}".format(
+                        existing, source, err or "invalid path", default_dir
+                    ),
+                    file=sys.stderr,
+                )
+
+    config_dirty = False
+    limit = None
     if realtime_threshold > 0:
         print(
             "[ok] realtime gate: <= {} tokens direct pass; min save = max({} tokens, {:.0f}%)".format(
@@ -220,22 +289,6 @@ def main():
                 args.auto_compact_percent, window, limit
             )
         )
-        if args.no_config:
-            print("[skip] config.toml not modified (--no-config)")
-        else:
-            os.makedirs(home, exist_ok=True)
-            if os.path.exists(config_path):
-                try:
-                    shutil.copyfile(config_path, config_path + ".bak")
-                    print("[ok] backup saved to {}.bak".format(config_path))
-                except Exception as exc:
-                    print("[warn] failed to backup config.toml: {}".format(exc))
-            if _parse_int_from_config(config_text, "model_context_window") is None:
-                config_text = _set_root_key(config_text, "model_context_window", window, newline)
-            config_text = _set_root_key(config_text, "model_auto_compact_token_limit", limit, newline)
-            with open(config_path, "w", encoding="utf-8", newline="") as fh:
-                fh.write(config_text)
-            print("[ok] updated {}".format(config_path))
     else:
         print(
             "[warn] model_context_window not found; cannot compute the {:.0f}% limit. "
@@ -244,11 +297,56 @@ def main():
             )
         )
 
-    data_dir = os.path.join(home, "context-budget")
-    os.makedirs(data_dir, exist_ok=True)
+    if args.no_config:
+        print("[skip] config.toml not modified (--no-config)")
+    else:
+        if window and limit is not None:
+            if _parse_int_from_config(config_text, "model_context_window") is None:
+                config_text = _set_root_key(config_text, "model_context_window", window, newline)
+            config_text = _set_root_key(config_text, "model_auto_compact_token_limit", limit, newline)
+            config_dirty = True
+        if (custom_dir or args.reset_data_dir) and os.path.exists(config_path):
+            config_text = _set_root_key(
+                config_text,
+                "context_budget_data_dir",
+                _toml_string(custom_dir or ""),
+                newline,
+            )
+            config_dirty = True
+        if config_dirty:
+            os.makedirs(home, exist_ok=True)
+            if os.path.exists(config_path):
+                try:
+                    shutil.copyfile(config_path, config_path + ".bak")
+                    print("[ok] backup saved to {}.bak".format(config_path))
+                except Exception as exc:
+                    print("[warn] failed to backup config.toml: {}".format(exc))
+            with open(config_path, "w", encoding="utf-8", newline="") as fh:
+                fh.write(config_text)
+            print("[ok] updated {}".format(config_path))
+
+    # Persist the pointer file (works even with --no-config / no config.toml).
+    os.makedirs(default_dir, exist_ok=True)
+    if custom_dir:
+        try:
+            with open(pointer_file, "w", encoding="utf-8") as fh:
+                fh.write(custom_dir + "\n")
+        except Exception as exc:
+            print("[warn] failed to write pointer {}: {}".format(pointer_file, exc))
+    else:
+        try:
+            if os.path.isfile(pointer_file):
+                os.remove(pointer_file)
+        except Exception:
+            pass
+
+    data_dir = custom_dir or default_dir
+    os.makedirs(os.path.join(data_dir, "spill"), exist_ok=True)
+    settings["data_dir"] = data_dir
     with open(os.path.join(data_dir, "settings.json"), "w", encoding="utf-8") as fh:
         json.dump(settings, fh, ensure_ascii=False, indent=2)
     print("[ok] settings written to {}".format(os.path.join(data_dir, "settings.json")))
+    print("[ok] store dir: {} ({})".format(data_dir, "custom" if custom_dir else "default"))
 
     snippet = os.path.join(PLUGIN_ROOT, "config", "config.toml.example")
     print("")
