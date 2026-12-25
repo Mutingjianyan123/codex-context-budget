@@ -90,7 +90,7 @@
 
 ### 更新原因
 - 用户要求上下文超过 50% 时自动压缩，减少手动 `/compact`，避免等到默认高水位后中途截断丢失关键实体。
-- Codex 自动压缩 hooks 没有直接触发压缩的输出接口，因此采用可靠组合：`install.py` 写入原生阈值 50%，`auto_compact_guard.py` 做二次检测与记账，原生阈值未配置时才注入一次兜底交接提醒。
+- Codex hooks 没有直接触发压缩的输出接口，因此采用可靠组合：`install.py` 写入原生阈值 50%，`auto_compact_guard.py` 做二次检测与记账，原生阈值未配置时才注入一次兜底交接提醒。
 - 将同一 50% 水位规则同步到通用版 `SKILL.md` / `system-prompt.md` / `handoff.md`，让不支持 Codex hooks 的其他 AI 也能一致执行。
 
 ### Boundaries
