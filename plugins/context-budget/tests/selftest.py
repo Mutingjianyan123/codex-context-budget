@@ -559,6 +559,128 @@ def main():
         str(guard_events),
     )
 
+    # 18. v0.3.3 configurable store dir (non-system drive / custom path)
+    store_tmp = tempfile.mkdtemp(prefix="context-budget-store-")
+    store_home = os.path.join(store_tmp, "codex-store")
+    os.makedirs(store_home, exist_ok=True)
+    with open(os.path.join(store_home, "config.toml"), "w", encoding="utf-8", newline="\n") as fh:
+        fh.write("model_context_window = 1000000\n")
+    custom_store = os.path.join(store_tmp, "D_drive", "CodexContextBudget")
+    env_store = clean_claude_env(dict(os.environ))
+    env_store["CODEX_HOME"] = store_home
+    env_store["HOME"] = store_tmp
+    env_store["USERPROFILE"] = store_tmp
+    env_store["CONTEXT_BUDGET_SKIP_CODEX_CLI"] = "1"
+    env_store["CONTEXT_BUDGET_UPDATED_TOOL_OUTPUT"] = "1"
+    env_store.pop("CONTEXT_BUDGET_DATA_DIR", None)
+
+    def install_run(home_dir, extra_args):
+        return subprocess.run(
+            [sys.executable, install, "--codex-home", home_dir] + list(extra_args),
+            text=True,
+            capture_output=True,
+            env=env_store,
+            timeout=30,
+        )
+
+    big_store = make_tokens(5000)
+    r = install_run(store_home, ["--data-dir", custom_store])
+    cfg_store = read_text(os.path.join(store_home, "config.toml"))
+    r2 = run(
+        os.path.join(HOOKS, "post_tool_use.py"),
+        {"tool_name": "Bash", "tool_input": make_tokens(10), "tool_response": big_store},
+        env_store,
+    )
+    spill_custom = os.path.join(custom_store, "spill")
+    files_custom = sorted(os.listdir(spill_custom)) if os.path.isdir(spill_custom) else []
+    report_dir = subprocess.run(
+        [sys.executable, os.path.join(SCRIPTS, "report.py"), "--dir"],
+        text=True,
+        capture_output=True,
+        env=env_store,
+        timeout=30,
+    ).stdout.strip()
+    check(
+        "store dir --data-dir creates dir, persists key, routes hooks and report",
+        r.returncode == 0
+        and os.path.isdir(custom_store)
+        and os.path.exists(os.path.join(custom_store, "settings.json"))
+        and os.path.isdir(spill_custom)
+        and 'context_budget_data_dir = "' in cfg_store
+        and "输出已落盘" in r2.stdout
+        and len(files_custom) == 1
+        and read_text(os.path.join(spill_custom, files_custom[0])) == big_store
+        and os.path.exists(os.path.join(custom_store, "metrics.jsonl"))
+        and not os.path.exists(os.path.join(store_home, "context-budget", "settings.json"))
+        and os.path.normpath(report_dir) == os.path.normpath(custom_store),
+        "rc={} dir={} cfg={} stdout={} files={} report_dir={} stderr={}".format(
+            r.returncode,
+            os.path.isdir(custom_store),
+            cfg_store[:160],
+            r2.stdout[:80],
+            files_custom,
+            report_dir,
+            r.stderr[:160],
+        ),
+    )
+
+    # env CONTEXT_BUDGET_DATA_DIR wins over config.toml and auto-creates the dir
+    override_dir = os.path.join(store_tmp, "E_drive", "cb-store")
+    env_override = dict(env_store)
+    env_override["CONTEXT_BUDGET_DATA_DIR"] = override_dir
+    r = run(
+        os.path.join(HOOKS, "post_tool_use.py"),
+        {"tool_name": "Bash", "tool_input": make_tokens(10), "tool_response": make_tokens(5000)},
+        env_override,
+    )
+    override_spill = os.path.join(override_dir, "spill")
+    override_files = sorted(os.listdir(override_spill)) if os.path.isdir(override_spill) else []
+    check(
+        "store dir env override wins and auto-creates missing dir",
+        r.returncode == 0
+        and "输出已落盘" in r.stdout
+        and len(override_files) == 1
+        and os.path.exists(os.path.join(override_dir, "metrics.jsonl"))
+        and len(files_custom) == 1,
+        "stdout={} files={}".format(r.stdout[:80], override_files),
+    )
+
+    # unusable store dir (path under an existing file): hooks + install fall back to default
+    blocker = os.path.join(store_tmp, "not_a_dir")
+    with open(blocker, "w", encoding="utf-8") as fh:
+        fh.write("x")
+    bad_dir = os.path.join(blocker, "sub")
+    env_bad = dict(env_store)
+    env_bad["CONTEXT_BUDGET_DATA_DIR"] = bad_dir
+    r = run(
+        os.path.join(HOOKS, "post_tool_use.py"),
+        {"tool_name": "Bash", "tool_input": make_tokens(10), "tool_response": make_tokens(5000)},
+        env_bad,
+    )
+    fallback_metrics = os.path.join(store_home, "context-budget", "metrics.jsonl")
+    bad_home = os.path.join(store_tmp, "codex-bad")
+    os.makedirs(bad_home, exist_ok=True)
+    with open(os.path.join(bad_home, "config.toml"), "w", encoding="utf-8", newline="\n") as fh:
+        fh.write("model_context_window = 1000000\n")
+    r3 = install_run(bad_home, ["--data-dir", bad_dir])
+    check(
+        "store dir unusable path warns and falls back to default",
+        r.returncode == 0
+        and os.path.exists(fallback_metrics)
+        and not os.path.exists(bad_dir)
+        and r3.returncode == 0
+        and "unusable" in r3.stderr
+        and "falling back to default" in r3.stderr
+        and os.path.exists(os.path.join(bad_home, "context-budget", "settings.json")),
+        "hook_rc={} fallback_metrics={} install_rc={} stderr={} default_settings={}".format(
+            r.returncode,
+            os.path.exists(fallback_metrics),
+            r3.returncode,
+            r3.stderr[-240:],
+            os.path.exists(os.path.join(bad_home, "context-budget", "settings.json")),
+        ),
+    )
+
     print("")
     if failures:
         print("FAILED: {}".format(", ".join(failures)))
