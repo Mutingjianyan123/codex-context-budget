@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.3.3 — 2026-12-25
+
+小更新：压缩落盘/日志/状态的存储目录可自定义，可放到非系统盘（如 `D:\CodexContextBudget`）。
+
+### Added
+- **`_common.py` 可配置存储目录**：新增 `default_data_dir` / `normalize_dir_arg` / `configured_data_dir` / `ensure_dir_writable`。`data_dir()` 解析优先级：① 环境变量 `CONTEXT_BUDGET_DATA_DIR`；② `config.toml` 根键 `context_budget_data_dir`（别名 `context_budget_store_dir`）；③ `$CODEX_HOME/context-budget/store_path.txt` 指针文件；④ 默认 `$CODEX_HOME/context-budget`。`spill/` 原文落盘、`metrics.jsonl`、`events.jsonl`、`settings.json`、`auto_compact_state.json` 全部跟随该目录；目录不存在自动创建，路径非法/不是目录/不可写时回退默认目录（hook 不崩溃）。支持 `~` 与环境变量展开、路径规范化。
+- **`install.py --data-dir PATH`**：校验并创建 `PATH/spill/`，把 `settings.json` 写到 `PATH`，把 `context_budget_data_dir` 写入 `config.toml` 根键（改前备份 `.bak`，保留 CRLF 与 `[table]`，Windows 路径统一存成正斜杠），并写 `store_path.txt` 指针（`--no-config` 时也能生效）。路径不可用时打印 `[warn] ... falling back to default` 并回退默认目录。新增 `--reset-data-dir` 一键回到默认目录。`settings.json` 增加 `data_dir` 记录字段。
+- **`report.py`**：改为复用 `_common.data_dir()`，跟随存储目录；新增 `--dir` 只打印当前存储目录；`--json` 摘要增加 `store_dir`。
+- **`tests/selftest.py`**：新增存储目录用例（`--data-dir` 建目录+写配置键+路由 hooks/report、`CONTEXT_BUDGET_DATA_DIR` 覆盖并自动创建目录、不可用路径告警并回退默认目录）。
+
+### Changed
+- 版本号 `0.3.2` → `0.3.3`（小更新，不升 0.4.0）；`plugin.json`、`hooks.json` 描述更新。
+- 文档同步：两份说明（根 `README.md` 与 `plugins/context-budget/README.md`）合并为一份根 `README.md`，删除 `plugins/context-budget/README.md`；`config/config.toml.example`、插件 `SKILL.md`、`references/output.md`、`universal/SKILL.md` 增加存储目录说明与升级提示。
+
+### 更新原因
+- 用户希望把压缩后内容（落盘原文、日志、状态）的存盘位置做成可自定义，可选非系统盘（D 盘 / E 盘等），不占系统盘。
+- 原根 README 与插件 README 内容重复且各自维护，合并为一份便于阅读与同步；更新说明只描述插件功能与更新内容，不再标注测试环境/自测通过率等本机测试信息。
+
 ## v0.3.2 — 2026-12-23
 
 小更新：移除 Claude Code 支持，新增 Claude/Anthropic 检测与自动卸载。
@@ -72,7 +90,7 @@
 
 ### 更新原因
 - 用户要求上下文超过 50% 时自动压缩，减少手动 `/compact`，避免等到默认高水位后中途截断丢失关键实体。
-- Codex hooks 没有直接触发压缩的输出接口，因此采用可靠组合：`install.py` 写入原生阈值 50%，`auto_compact_guard.py` 做二次检测与记账，原生阈值未配置时才注入一次兜底交接提醒。
+- Codex 自动压缩 hooks 没有直接触发压缩的输出接口，因此采用可靠组合：`install.py` 写入原生阈值 50%，`auto_compact_guard.py` 做二次检测与记账，原生阈值未配置时才注入一次兜底交接提醒。
 - 将同一 50% 水位规则同步到通用版 `SKILL.md` / `system-prompt.md` / `handoff.md`，让不支持 Codex hooks 的其他 AI 也能一致执行。
 
 ### Boundaries
