@@ -1,0 +1,35 @@
+name: ctx-sync
+on:
+  push:
+    paths:
+      - .github/workflows/ctx-sync.yml
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Download merged package
+        run: |
+          curl -fsSL -o /tmp/ctx.zip "https://aka.doubaocdn.com/s/hFTPdxqDcn"
+          rm -rf /tmp/ctx-unzip && mkdir -p /tmp/ctx-unzip
+          unzip -q /tmp/ctx.zip -d /tmp/ctx-unzip
+          rsync -a --delete --exclude '.git' --exclude '.github' /tmp/ctx-unzip/ ./
+          find . -path ./.git -prune -o -type f -print0 | xargs -0 sed -i 's/\r$//' || true
+      - name: Commit and push
+        run: |
+          git config user.name "Mutingjianyan123"
+          git config user.email "Mutingjianyan123@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "no changes"; exit 0; fi
+          git commit -m "feat: 统计后台入口改到左侧导航栏、默认存储改非系统盘、版本 0.3.4-beta" -m "更新内容：
+          - 统计后台主入口改为 Codex 桌面端左侧导航栏常驻「统计后台」导航项（.mcp.json + hooks/scripts 的 common/bootstrap/activate/mcp-server.ps1 + assets/sidebar-entry.js），插件页网站链接、默认提示词、MCP 工具与命令行保留为备用入口
+          - 默认存储目录在 Windows 标准安装下改为非系统盘盘符下的 ContextTurbo（优先 D:\\ContextTurbo，D 不可写依次 E、F…），无可用非系统盘、自定义 CODEX_HOME 或非 Windows 时回退 \$CODEX_HOME/context-turbo
+          - 版本号统一改为 0.3.4-beta（plugin.json、dashboard.py、dashboard.html、sidebar-entry.js、activate.ps1、MCP serverInfo、hooks.json、文档与自测）" -m "更新原因：
+          - 插件页网站入口不直观，改放到左侧导航栏一眼可见、一点即开
+          - 系统盘空间紧张，默认落盘应放到 D 盘等非系统盘
+          - 本轮改动较大，先标记 beta 预发布验证一轮"
+          git push origin HEAD:main
