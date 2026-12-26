@@ -2,9 +2,9 @@
 """SessionStart hook: keep the local Context Turbo stats dashboard running.
 
 Starts a detached, localhost-only (127.0.0.1:8765) dashboard process when it is
-not already running, so the entry in the Codex plugin page (websiteUrl
-http://127.0.0.1:8765/) and the default prompt "打开 Context Turbo 统计后台"
-always land on a live page.
+not already running, so the Codex sidebar "统计后台" nav entry, the plugin page
+websiteUrl (http://127.0.0.1:8765/) and the default prompt "打开 Context Turbo
+统计后台" always land on a live page.
 
 Silent (stdout stays 0 bytes, zero context cost) and never blocks the session.
 Disable with env CONTEXT_TURBO_NO_DASHBOARD=1 (legacy CONTEXT_BUDGET_NO_DASHBOARD=1)

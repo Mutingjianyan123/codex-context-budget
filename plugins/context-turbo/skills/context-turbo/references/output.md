@@ -19,7 +19,7 @@ npm test > .codex/tmp/ctx/test-$(date +%m%d-%H%M).log 2>&1; tail -n 40 .codex/tm
 ```
 
 - 落盘文件**不要提交**：确认 `.codex/tmp/`（或 `.tmp/`）已在 `.gitignore`（没有就加一行）。
-- 想放非系统盘：Codex 插件可在 `config.toml` 写 `context_turbo_data_dir = "D:/CodexContextTurbo"`（旧键 `context_budget_data_dir` 仍兼容），或 `install.py --data-dir D:\CodexContextTurbo`（环境变量 `CONTEXT_TURBO_DATA_DIR` 优先，旧名 `CONTEXT_BUDGET_DATA_DIR` 仍兼容；目录会自动创建，不可写时回退默认目录 `~/.codex/context-turbo`）。通用版把落盘目录换到非系统盘即可（如 Windows 的 `%TEMP%/ctx/` 或自定义绝对路径）。
+- 落盘默认就在非系统盘：Codex 插件在 Windows 标准安装下默认 `D:\ContextTurbo`（D 不可写依次 `E:\…`；无可用非系统盘、自定义 `CODEX_HOME` 或非 Windows 时为 `~/.codex/context-turbo`）。想换目录：在 `config.toml` 写 `context_turbo_data_dir = "D:/你的目录"`（旧键 `context_budget_data_dir` 仍兼容），或 `install.py --data-dir D:\你的目录`（环境变量 `CONTEXT_TURBO_DATA_DIR` 优先，旧名 `CONTEXT_BUDGET_DATA_DIR` 仍兼容；目录会自动创建，不可写时回退默认目录）。其他 AI 把落盘目录换到非系统盘即可（如 `%TEMP%/ctx/` 或自定义绝对路径）。
 - 超过 7 天的 `.codex/tmp/ctx/*` / `.tmp/ctx/*` 可以直接删。
 - 落盘后在回复里给：`[落盘] .codex/tmp/ctx/xxx.log | 一句话摘要 | N 行`，后续要细节再用 `rg` 回查。
 

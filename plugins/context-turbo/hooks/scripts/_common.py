@@ -19,13 +19,13 @@ LEGACY_DATA_DIR_ENV = "CONTEXT_BUDGET_DATA_DIR"
 
 
 def env_value(suffix):
-    """Read CONTEXT_TURBO_<suffix> (v0.3.4 name) then legacy CONTEXT_BUDGET_<suffix>."""
+    """Read CONTEXT_TURBO_<suffix> (v0.3.4-beta name) then legacy CONTEXT_BUDGET_<suffix>."""
     for prefix in ("CONTEXT_TURBO_", "CONTEXT_BUDGET_"):
         val = os.environ.get(prefix + suffix)
         if val is not None:
             return val
     return None
-# v0.3.4: renamed plugin (context-turbo). New keys win; legacy context_budget_*
+# v0.3.4-beta: renamed plugin (context-turbo). New keys win; legacy context_budget_*
 # keys from v0.3.3 installs are still honoured.
 _DATA_DIR_KEYS = (
     "context_turbo_data_dir",
@@ -37,9 +37,75 @@ LEGACY_DATA_DIR_KEYS = ("context_budget_data_dir", "context_budget_store_dir")
 _ENSURED_DIRS = set()
 
 
-def default_data_dir():
-    """Default store dir: $CODEX_HOME/context-turbo (usually on the system drive)."""
+NON_SYSTEM_STORE_NAME = "ContextTurbo"
+_NON_SYSTEM_DIR_CACHE = {}
+
+
+def home_data_dir():
+    """Config-adjacent dir under CODEX_HOME: $CODEX_HOME/context-turbo.
+
+    Holds the store_path.txt pointer; also the default store dir when no
+    non-system drive is usable, on non-Windows systems, or when CODEX_HOME is
+    a custom location (sandbox / tests / --codex-home).
+    """
     return os.path.join(codex_home(), "context-turbo")
+
+
+def uses_standard_codex_home():
+    """True when CODEX_HOME resolves to the standard ~/.codex install dir."""
+    try:
+        return os.path.normcase(os.path.abspath(codex_home())) == os.path.normcase(
+            os.path.abspath(os.path.join(os.path.expanduser("~"), ".codex"))
+        )
+    except Exception:
+        return False
+
+
+def _non_system_drive_dir():
+    """First writable '<drive>:\\ContextTurbo' on a non-system drive (D:, E:, ...), or ''.
+
+    Windows only: standard installs keep the default store dir off the system
+    drive whenever another writable drive is available.
+    """
+    if os.name != "nt":
+        return ""
+    if "dir" in _NON_SYSTEM_DIR_CACHE:
+        return _NON_SYSTEM_DIR_CACHE["dir"]
+    system_drive = (os.environ.get("SystemDrive") or "C:").rstrip("\\/").upper()
+    chosen = ""
+    for letter in "DEFGHIJKLMNOPQRSTUVWXYZ":
+        drive = letter + ":"
+        if drive == system_drive:
+            continue
+        root = drive + os.sep
+        try:
+            if not os.path.isdir(root):
+                continue
+        except Exception:
+            continue
+        candidate = os.path.join(root, NON_SYSTEM_STORE_NAME)
+        ok, _err = ensure_dir_writable(candidate)
+        if ok:
+            chosen = candidate
+            break
+    _NON_SYSTEM_DIR_CACHE["dir"] = chosen
+    return chosen
+
+
+def default_data_dir():
+    """Default store dir.
+
+    Windows standard installs (CODEX_HOME = ~/.codex): first writable
+    non-system drive, e.g. D:\\ContextTurbo (then E:\\ContextTurbo, ...); falls
+    back to $CODEX_HOME/context-turbo only when no non-system drive is usable.
+    Custom CODEX_HOME (sandbox / tests / --codex-home) and non-Windows systems:
+    $CODEX_HOME/context-turbo.
+    """
+    if os.name == "nt" and uses_standard_codex_home():
+        non_system = _non_system_drive_dir()
+        if non_system:
+            return non_system
+    return home_data_dir()
 
 
 def legacy_data_dir():
@@ -84,7 +150,7 @@ def _pointer_dir():
     Falls back to the legacy $CODEX_HOME/context-budget/store_path.txt pointer
     written by v0.3.3 installs.
     """
-    for base in (default_data_dir(), legacy_data_dir()):
+    for base in (home_data_dir(), legacy_data_dir()):
         found = _read_pointer(os.path.join(base, "store_path.txt"))
         if found:
             return found
@@ -135,13 +201,15 @@ def ensure_dir_writable(path):
 def data_dir():
     """Context Turbo store dir (spill dumps, metrics/events logs, state, settings).
 
-    Priority (v0.3.4):
+    Priority (v0.3.4-beta):
       1. $CONTEXT_TURBO_DATA_DIR (legacy alias: $CONTEXT_BUDGET_DATA_DIR)
       2. config.toml root key `context_turbo_data_dir` / `context_turbo_store_dir`
          (legacy keys `context_budget_data_dir` / `context_budget_store_dir` kept)
       3. $CODEX_HOME/context-turbo/store_path.txt pointer file
          (legacy $CODEX_HOME/context-budget/store_path.txt kept)
-      4. default $CODEX_HOME/context-turbo
+      4. default: first writable non-system drive on standard Windows installs
+         (D:\ContextTurbo, E:\ContextTurbo, ...); $CODEX_HOME/context-turbo
+         otherwise (no other drive, custom CODEX_HOME, non-Windows)
     A custom dir that cannot be created or written falls back to the default dir,
     so hooks never crash on an unmounted / read-only non-system drive.
     """
@@ -154,12 +222,17 @@ def data_dir():
         _ENSURED_DIRS.add(target)
         return target
     if custom:
-        fallback = default_data_dir()
+        for fallback in (default_data_dir(), home_data_dir()):
+            if fallback == target:
+                continue
+            fok, _ferr = ensure_dir_writable(fallback)
+            if fok:
+                return fallback
         try:
-            os.makedirs(fallback, exist_ok=True)
+            os.makedirs(home_data_dir(), exist_ok=True)
         except Exception:
             pass
-        return fallback
+        return home_data_dir()
     return target
 
 

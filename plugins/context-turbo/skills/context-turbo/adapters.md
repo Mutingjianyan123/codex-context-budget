@@ -1,6 +1,6 @@
-# Context Turbo v0.3.4 · 各 AI 平台安装方法
+# Context Turbo v0.3.4-beta · 各 AI 平台安装方法
 
-只有一个 skill：`plugins/context-turbo/skills/context-turbo/`（`SKILL.md`、`references/`、`prompts/`、`system-prompt.md`、`adapters.md`，Name `context-turbo`，版本 0.3.4），Codex 与其他 AI 共用，不区分版本。核心只有两样：`plugins/context-turbo/skills/context-turbo/SKILL.md`（+ `references/`、`prompts/`）和 `plugins/context-turbo/skills/context-turbo/system-prompt.md`（一句话规则）。Codex 插件会自动加载它；其他工具照下表复制或粘贴即可。
+只有一个 skill：`plugins/context-turbo/skills/context-turbo/`（`SKILL.md`、`references/`、`prompts/`、`system-prompt.md`、`adapters.md`，Name `context-turbo`，版本 0.3.4-beta），Codex 与其他 AI 共用，不区分版本。核心只有两样：`plugins/context-turbo/skills/context-turbo/SKILL.md`（+ `references/`、`prompts/`）和 `plugins/context-turbo/skills/context-turbo/system-prompt.md`（一句话规则）。Codex 插件会自动加载它；其他工具照下表复制或粘贴即可。
 
 | 平台 / 工具 | 怎么装 |
 |---|---|

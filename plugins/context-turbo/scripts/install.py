@@ -6,7 +6,7 @@ model_auto_compact_token_limit to 50% of model_context_window in
 $CODEX_HOME/config.toml (existing config is backed up to config.toml.bak), and
 writes settings.json for the auto-compact guard.
 
-v0.3.4: renamed plugin (context-turbo). The store dir (spill dumps,
+v0.3.4-beta: renamed plugin (context-turbo). The store dir (spill dumps,
 metrics/events logs, state, settings) stays configurable and may live on a
 non-system drive, e.g. `install.py --data-dir D:\\CodexContextBudget`. It is
 persisted as the root key `context_turbo_data_dir` in config.toml (legacy
@@ -14,7 +14,10 @@ persisted as the root key `context_turbo_data_dir` in config.toml (legacy
 pointer under $CODEX_HOME/context-turbo for hosts that do not read config.toml.
 Hooks also honour the CONTEXT_TURBO_DATA_DIR env var (legacy
 CONTEXT_BUDGET_DATA_DIR still works). Unusable paths warn and fall back to the
-default store dir ($CODEX_HOME/context-turbo).
+default store dir: on a standard Windows install (CODEX_HOME = ~/.codex) the
+first writable non-system drive, e.g. D:\\ContextTurbo (then E:\\ContextTurbo,
+...), never the system drive while another drive is usable; otherwise
+$CODEX_HOME/context-turbo.
 
 Usage:
   python3 scripts/install.py [--codex-home PATH] [--force]
@@ -84,7 +87,7 @@ LEGACY_DATA_DIR_KEYS = ("context_budget_data_dir", "context_budget_store_dir")
 
 
 def _set_data_dir_keys(text, value, newline="\n"):
-    """Write the v0.3.4 data-dir root key and keep legacy keys in sync if present."""
+    """Write the v0.3.4-beta data-dir root key and keep legacy keys in sync if present."""
     text = _set_root_key(text, DATA_DIR_KEY, value, newline)
     for key in LEGACY_DATA_DIR_KEYS:
         lines = text.splitlines(True)
@@ -139,12 +142,15 @@ def main():
         "--data-dir",
         default=None,
         help="custom store dir for spill dumps / logs / state, e.g. D:\\CodexContextBudget "
-        "(default: $CODEX_HOME/context-turbo)",
+        "(default: first writable non-system drive, e.g. D:\\ContextTurbo, on "
+        "standard Windows installs; otherwise $CODEX_HOME/context-turbo)",
     )
     parser.add_argument(
         "--reset-data-dir",
         action="store_true",
-        help="drop the custom store dir and go back to $CODEX_HOME/context-turbo",
+        help="drop the custom store dir and go back to the default store dir "
+        "(first writable non-system drive, e.g. D:\\ContextTurbo; otherwise "
+        "$CODEX_HOME/context-turbo)",
     )
     parser.add_argument(
         "--realtime-threshold",
@@ -244,10 +250,23 @@ def main():
         "min_save_ratio": args.min_save_ratio,
     }
 
-    # ── v0.3.3 store dir (custom / non-system drive; v0.3.4 context-turbo) ──
-    default_dir = os.path.join(home, "context-turbo")
-    pointer_file = os.path.join(default_dir, "store_path.txt")
+    # ── v0.3.3 store dir (custom / non-system drive; v0.3.4-beta context-turbo) ──
+    # Pointer lives in $CODEX_HOME/context-turbo; the default store dir itself
+    # is resolved by _common.default_data_dir(): first writable non-system
+    # drive (e.g. D:\ContextTurbo) on standard Windows installs, otherwise
+    # $CODEX_HOME/context-turbo.
+    pointer_dir = os.path.join(home, "context-turbo")
+    pointer_file = os.path.join(pointer_dir, "store_path.txt")
     legacy_pointer_file = os.path.join(home, "context-budget", "store_path.txt")
+    prev_home = os.environ.get("CODEX_HOME")
+    os.environ["CODEX_HOME"] = home
+    try:
+        default_dir = cb.default_data_dir()
+    finally:
+        if prev_home is None:
+            os.environ.pop("CODEX_HOME", None)
+        else:
+            os.environ["CODEX_HOME"] = prev_home
     custom_dir = None
     if args.reset_data_dir:
         print("[ok] store dir reset to default: {}".format(default_dir))
@@ -342,7 +361,7 @@ def main():
             print("[ok] updated {}".format(config_path))
 
     # Persist the pointer file (works even with --no-config / no config.toml).
-    os.makedirs(default_dir, exist_ok=True)
+    os.makedirs(pointer_dir, exist_ok=True)
     if custom_dir:
         try:
             with open(pointer_file, "w", encoding="utf-8") as fh:

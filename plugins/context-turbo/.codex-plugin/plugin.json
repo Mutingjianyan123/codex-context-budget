@@ -1,6 +1,6 @@
 {
   "name": "context-turbo",
-  "version": "0.3.4",
+  "version": "0.3.4-beta",
   "description": "Context Turbo: keep AI context lean with a progressive-disclosure budget skill, Claude/Anthropic detection with auto-uninstall, a 1000-token realtime gate, a 50% auto-compact threshold, compaction guard hooks, output-spill rules, a configurable spill/store dir (non-system drive), a local compression stats dashboard and a 6-section handoff template.",
   "author": {
     "name": "沐汀简言"
@@ -9,10 +9,11 @@
   "keywords": ["context", "token", "compaction", "turbo", "dashboard", "efficiency"],
   "skills": "./skills/",
   "hooks": "./hooks/hooks.json",
+  "mcpServers": "./.mcp.json",
   "interface": {
     "displayName": "Context Turbo",
     "shortDescription": "Trim Codex context + local compression stats dashboard",
-    "longDescription": "Context Turbo (v0.3.4, renamed from Context Budget) bundles a progressive-disclosure skill that keeps the model from dumping whole files and long logs into the context window, a Claude/Anthropic guard that auto-uninstalls when Claude is detected, a 1000-token realtime gate with an effectiveness check (at least 50 tokens and 20% saved), hooks that detect 50% context usage / log compaction events / re-inject a short checklist after compaction, a 50% auto-compact config writer, a configurable store dir for spill dumps/logs/state (non-system drive supported), a local stats dashboard reachable from the plugin page (website link http://127.0.0.1:8765/ or the default prompt) that reports realtime compressions, tokens saved, auto-compact triggers, compactions, spill files and daily trends, and a six-section handoff prompt for /compact.",
+    "longDescription": "Context Turbo (v0.3.4-beta, renamed from Context Budget) bundles a progressive-disclosure skill that keeps the model from dumping whole files and long logs into the context window, a Claude/Anthropic guard that auto-uninstalls when Claude is detected, a 1000-token realtime gate with an effectiveness check (at least 50 tokens and 20% saved), hooks that detect 50% context usage / log compaction events / re-inject a short checklist after compaction, a 50% auto-compact config writer, a configurable store dir for spill dumps/logs/state (non-system drive supported), a local stats dashboard that reports realtime compressions, tokens saved, auto-compact triggers, compactions, spill files and daily trends, and a six-section handoff prompt for /compact. The dashboard entry sits in the Codex desktop sidebar navigation bar as a native-like \"统计后台\" item (auto-adapted to the sidebar layout, with the plugin page website link http://127.0.0.1:8765/, the default prompt and the context_turbo_dashboard tool as fallbacks); clicking it starts the local dashboard if needed and opens it.",
     "developerName": "沐汀简言",
     "category": "Productivity",
     "capabilities": ["Read", "Write"],

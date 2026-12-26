@@ -48,7 +48,7 @@ try:
 except Exception:  # pragma: no cover - dashboard must never crash on import
     _cb = None
 
-VERSION = "0.3.4"
+VERSION = "0.3.4-beta"
 APP_ID = "context-turbo-dashboard"
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8765

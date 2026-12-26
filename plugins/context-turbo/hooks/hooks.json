@@ -1,5 +1,5 @@
 {
-  "description": "Context Turbo v0.3.4: local compression stats dashboard (auto-start on 127.0.0.1:8765), configurable store dir (non-system drive), Claude/Anthropic guard auto-uninstall, log compaction events, log tool-output sizes, detect 50% context usage for auto-compaction, and re-inject a short checklist after compaction.",
+  "description": "Context Turbo v0.3.4-beta: local compression stats dashboard (auto-start on 127.0.0.1:8765), configurable store dir (non-system drive), Claude/Anthropic guard auto-uninstall, log compaction events, log tool-output sizes, detect 50% context usage for auto-compaction, and re-inject a short checklist after compaction.",
   "hooks": {
     "SessionStart": [
       {

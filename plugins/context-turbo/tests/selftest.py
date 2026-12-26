@@ -704,7 +704,7 @@ def main():
         ),
     )
 
-    # 19. v0.3.4 rename to context-turbo + stats dashboard
+    # 19. v0.3.4-beta rename to context-turbo + stats dashboard
     import socket
     import time
     import urllib.request
@@ -713,9 +713,9 @@ def main():
     marketplace = json.loads(read_text(os.path.join(repo_root, ".agents", "plugins", "marketplace.json")))
     iface = plugin_json.get("interface") or {}
     check(
-        "plugin renamed to context-turbo v0.3.4 with dashboard entry",
+        "plugin renamed to context-turbo v0.3.4-beta with dashboard entry",
         plugin_json.get("name") == "context-turbo"
-        and plugin_json.get("version") == "0.3.4"
+        and plugin_json.get("version") == "0.3.4-beta"
         and str(iface.get("websiteUrl") or "").startswith("http://127.0.0.1:8765")
         and any("统计后台" in str(p) for p in (iface.get("defaultPrompt") or [])),
         json.dumps(plugin_json, ensure_ascii=False)[:300],
@@ -752,6 +752,52 @@ def main():
         and "/api/stats" in html_text
         and "http://" not in html_text
         and "https://" not in html_text,
+    )
+
+    # 19b. v0.3.4-beta sidebar nav entry (primary dashboard entry)
+    mcp_json = json.loads(read_text(os.path.join(PLUGIN_ROOT, ".mcp.json")))
+    mcp_servers = mcp_json.get("mcpServers") or {}
+    ct_srv = mcp_servers.get("context_turbo") or {}
+    entry_js = read_text(os.path.join(PLUGIN_ROOT, "assets", "sidebar-entry.js"))
+    ps_common = read_text(os.path.join(HOOKS, "common.ps1"))
+    ps_bootstrap = read_text(os.path.join(HOOKS, "bootstrap.ps1"))
+    ps_activate = read_text(os.path.join(HOOKS, "activate.ps1"))
+    ps_mcp = read_text(os.path.join(HOOKS, "mcp-server.ps1"))
+    check(
+        "plugin manifest wires sidebar entry MCP server",
+        plugin_json.get("mcpServers") == "./.mcp.json"
+        and "mcp-server.ps1" in " ".join(ct_srv.get("args") or [])
+        and str(ct_srv.get("command") or "").lower().startswith("powershell"),
+        json.dumps(mcp_json, ensure_ascii=False)[:200],
+    )
+    check(
+        "sidebar entry injector scripts are bundled",
+        "sidebar-entry.js" in ps_common
+        and "Find-CodexPort" in ps_common
+        and "Page.addScriptToEvaluateOnNewDocument" in ps_activate
+        and "CodexContextTurbo_1_0" in ps_activate
+        and "dashboard.py" in ps_common
+        and "--open" in ps_common
+        and "activate.ps1" in ps_bootstrap
+        and "context_turbo_dashboard" in ps_mcp
+        and "tools/list" in ps_mcp,
+    )
+    check(
+        "sidebar entry js renders native nav item with adaptive fallback",
+        "统计后台" in entry_js
+        and "__CONTEXT_TURBO_NAV__" in entry_js
+        and "cloneNode(true)" in entry_js
+        and "findAnchor" in entry_js
+        and "ensureFallbackHost" in entry_js
+        and "127.0.0.1:8765" in entry_js,
+    )
+    root_readme_entry = read_text(os.path.join(repo_root, "README.md"))
+    check(
+        "docs describe sidebar nav entry and keep fallback routes",
+        "左侧导航栏" in root_readme_entry
+        and "sidebar-entry.js" in root_readme_entry
+        and "context_turbo_dashboard" in root_readme_entry
+        and "websiteUrl" in root_readme_entry,
     )
 
     # synthetic store for dashboard aggregation
@@ -934,7 +980,7 @@ def main():
         http_ok
         and health.get("ok") is True
         and health.get("app") == "context-turbo-dashboard"
-        and health.get("version") == "0.3.4"
+        and health.get("version") == "0.3.4-beta"
         and os.path.normpath(str(health.get("store_dir") or "")) == os.path.normpath(dash_data)
         and (http_stats.get("realtime") or {}).get("saved_tokens") == 4740
         and "Context Turbo" in page
@@ -1005,6 +1051,42 @@ def main():
         and os.path.basename(legacy_old) not in cfg_legacy,
         "rc={} cfg={} err={}".format(r.returncode, cfg_legacy[:300], r.stderr[:200]),
     )
+
+    # default store dir: standard Windows installs stay off the system drive;
+    # custom CODEX_HOME keeps $CODEX_HOME/context-turbo
+    old_home = os.environ.get("CODEX_HOME")
+    try:
+        os.environ["CODEX_HOME"] = tmp
+        c._NON_SYSTEM_DIR_CACHE.clear()
+        custom_default = c.default_data_dir()
+        ok_custom = os.path.normpath(custom_default) == os.path.normpath(data)
+        orig_std = c.uses_standard_codex_home
+        c.uses_standard_codex_home = lambda: True
+        try:
+            std_dir = c.default_data_dir()
+        finally:
+            c.uses_standard_codex_home = orig_std
+        c._NON_SYSTEM_DIR_CACHE.clear()
+        if os.name == "nt":
+            sys_drive = (os.environ.get("SystemDrive") or "C:").rstrip("\\/").upper()
+            ok_std = os.path.normpath(std_dir) == os.path.normpath(data) or (
+                os.path.basename(std_dir) == c.NON_SYSTEM_STORE_NAME
+                and not std_dir.upper().startswith(sys_drive)
+                and os.path.isdir(std_dir)
+            )
+        else:
+            ok_std = os.path.normpath(std_dir) == os.path.normpath(data)
+        check(
+            "default store dir avoids system drive on standard Windows installs",
+            ok_custom and ok_std,
+            "custom={} standard={}".format(custom_default, std_dir),
+        )
+    finally:
+        if old_home is None:
+            os.environ.pop("CODEX_HOME", None)
+        else:
+            os.environ["CODEX_HOME"] = old_home
+        c._NON_SYSTEM_DIR_CACHE.clear()
 
     print("")
     if failures:
