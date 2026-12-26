@@ -1,4 +1,4 @@
-# Context Budget（粘贴到任意 AI 的「自定义指令 / 系统提示 / 规则文件」）
+# Context Turbo（粘贴到任意 AI 的「自定义指令 / 系统提示 / 规则文件」）
 
 处理大文件、长日志、长会话时始终遵守以下 8 条（0 为总闸门）：
 
@@ -11,4 +11,4 @@
 6. **50% 自动压缩**：上下文用量达到窗口的 50% 时，先按六段格式输出交接摘要，再继续或压缩。
 7. **指路不搬运**：同一结果本会话不重复粘贴，只给路径或引用。
 
-（来自 github.com/Mutingjianyan123/codex-context-budget 的 Context Budget，AI 通用版）
+（来自 github.com/Mutingjianyan123/codex-context-budget 的 Context Turbo，AI 通用版）

@@ -90,7 +90,7 @@ def main():
         changed = True
         if event == "UserPromptSubmit" and not entry["notified"]:
             msg = (
-                "[Context Budget] 上下文已用 {:.0f}%（{}/{} tokens），超过 {:.0f}% 自动压缩线。"
+                "[Context Turbo] 上下文已用 {:.0f}%（{}/{} tokens），超过 {:.0f}% 自动压缩线。"
                 "请先按六段模板（目标/已完成/关键事实/已否决/待办/指针）输出交接摘要，再继续当前任务。"
             ).format(res["percent"], res["tokens"], res["window"], res["threshold"])
             sys.stdout.write(

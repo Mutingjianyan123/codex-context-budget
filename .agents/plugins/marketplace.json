@@ -1,14 +1,14 @@
 {
-  "name": "context-budget-local",
+  "name": "context-turbo-local",
   "interface": {
-    "displayName": "Context Budget (local)"
+    "displayName": "Context Turbo (local)"
   },
   "plugins": [
     {
-      "name": "context-budget",
+      "name": "context-turbo",
       "source": {
         "source": "local",
-        "path": "./plugins/context-budget"
+        "path": "./plugins/context-turbo"
       },
       "policy": {
         "installation": "AVAILABLE",

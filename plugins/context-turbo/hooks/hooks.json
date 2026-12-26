@@ -1,5 +1,5 @@
 {
-  "description": "Context Budget v0.3.3: configurable store dir (non-system drive), Claude/Anthropic guard auto-uninstall, log compaction events, log tool-output sizes, detect 50% context usage for auto-compaction, and re-inject a short checklist after compaction.",
+  "description": "Context Turbo v0.3.4: local compression stats dashboard (auto-start on 127.0.0.1:8765), configurable store dir (non-system drive), Claude/Anthropic guard auto-uninstall, log compaction events, log tool-output sizes, detect 50% context usage for auto-compaction, and re-inject a short checklist after compaction.",
   "hooks": {
     "SessionStart": [
       {
@@ -9,7 +9,14 @@
             "command": "python3 \"$PLUGIN_ROOT/hooks/scripts/claude_guard.py\"",
             "commandWindows": "python \"%PLUGIN_ROOT%\\hooks\\scripts\\claude_guard.py\"",
             "timeout": 15,
-            "statusMessage": "Context Budget: checking for Claude/Anthropic"
+            "statusMessage": "Context Turbo: checking for Claude/Anthropic"
+          },
+          {
+            "type": "command",
+            "command": "python3 \"$PLUGIN_ROOT/hooks/scripts/dashboard_ensure.py\"",
+            "commandWindows": "python \"%PLUGIN_ROOT%\\hooks\\scripts\\dashboard_ensure.py\"",
+            "timeout": 15,
+            "statusMessage": "Context Turbo: starting stats dashboard"
           }
         ]
       },
@@ -21,7 +28,7 @@
             "command": "python3 \"$PLUGIN_ROOT/hooks/scripts/post_compact_guard.py\"",
             "commandWindows": "python \"%PLUGIN_ROOT%\\hooks\\scripts\\post_compact_guard.py\"",
             "timeout": 15,
-            "statusMessage": "Context Budget: post-compaction checklist"
+            "statusMessage": "Context Turbo: post-compaction checklist"
           }
         ]
       }
@@ -34,14 +41,14 @@
             "command": "python3 \"$PLUGIN_ROOT/hooks/scripts/claude_guard.py\"",
             "commandWindows": "python \"%PLUGIN_ROOT%\\hooks\\scripts\\claude_guard.py\"",
             "timeout": 15,
-            "statusMessage": "Context Budget: checking for Claude/Anthropic"
+            "statusMessage": "Context Turbo: checking for Claude/Anthropic"
           },
           {
             "type": "command",
             "command": "python3 \"$PLUGIN_ROOT/hooks/scripts/pre_compact.py\"",
             "commandWindows": "python \"%PLUGIN_ROOT%\\hooks\\scripts\\pre_compact.py\"",
             "timeout": 15,
-            "statusMessage": "Context Budget: snapshot before compaction"
+            "statusMessage": "Context Turbo: snapshot before compaction"
           }
         ]
       }
@@ -54,21 +61,21 @@
             "command": "python3 \"$PLUGIN_ROOT/hooks/scripts/claude_guard.py\"",
             "commandWindows": "python \"%PLUGIN_ROOT%\\hooks\\scripts\\claude_guard.py\"",
             "timeout": 15,
-            "statusMessage": "Context Budget: checking for Claude/Anthropic"
+            "statusMessage": "Context Turbo: checking for Claude/Anthropic"
           },
           {
             "type": "command",
             "command": "python3 \"$PLUGIN_ROOT/hooks/scripts/post_tool_use.py\"",
             "commandWindows": "python \"%PLUGIN_ROOT%\\hooks\\scripts\\post_tool_use.py\"",
             "timeout": 15,
-            "statusMessage": "Context Budget: measuring tool output"
+            "statusMessage": "Context Turbo: measuring tool output"
           },
           {
             "type": "command",
             "command": "python3 \"$PLUGIN_ROOT/hooks/scripts/auto_compact_guard.py\"",
             "commandWindows": "python \"%PLUGIN_ROOT%\\hooks\\scripts\\auto_compact_guard.py\"",
             "timeout": 15,
-            "statusMessage": "Context Budget: checking 50% auto-compact threshold"
+            "statusMessage": "Context Turbo: checking 50% auto-compact threshold"
           }
         ]
       }
@@ -81,14 +88,14 @@
             "command": "python3 \"$PLUGIN_ROOT/hooks/scripts/claude_guard.py\"",
             "commandWindows": "python \"%PLUGIN_ROOT%\\hooks\\scripts\\claude_guard.py\"",
             "timeout": 15,
-            "statusMessage": "Context Budget: checking for Claude/Anthropic"
+            "statusMessage": "Context Turbo: checking for Claude/Anthropic"
           },
           {
             "type": "command",
             "command": "python3 \"$PLUGIN_ROOT/hooks/scripts/auto_compact_guard.py\"",
             "commandWindows": "python \"%PLUGIN_ROOT%\\hooks\\scripts\\auto_compact_guard.py\"",
             "timeout": 15,
-            "statusMessage": "Context Budget: checking 50% auto-compact threshold"
+            "statusMessage": "Context Turbo: checking 50% auto-compact threshold"
           }
         ]
       }

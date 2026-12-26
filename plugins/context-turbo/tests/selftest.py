@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Self-test for Context Budget hooks and report script (stdlib only).
+"""Self-test for Context Turbo hooks, report and stats dashboard (stdlib only).
 
 Usage: python3 tests/selftest.py
 Uses a temporary CODEX_HOME so it never touches real logs.
@@ -43,11 +43,11 @@ def read_text(path):
 
 
 def main():
-    tmp = tempfile.mkdtemp(prefix="context-budget-selftest-")
+    tmp = tempfile.mkdtemp(prefix="context-turbo-selftest-")
     env = dict(os.environ)
     env["CODEX_HOME"] = tmp
     env["PLUGIN_ROOT"] = PLUGIN_ROOT
-    data = os.path.join(tmp, "context-budget")
+    data = os.path.join(tmp, "context-turbo")
     failures = []
 
     def check(name, cond, detail=""):
@@ -66,7 +66,7 @@ def main():
     # 2. SessionStart(compact)
     r = run(os.path.join(HOOKS, "post_compact_guard.py"), {"source": "compact"}, env)
     check("PostCompact guard exits 0", r.returncode == 0, r.stderr)
-    check("PostCompact guard prints checklist", "Context Budget" in r.stdout and "关键事实" in r.stdout)
+    check("PostCompact guard prints checklist", "Context Turbo" in r.stdout and "关键事实" in r.stdout)
 
     # 3. PostToolUse
     r = run(os.path.join(HOOKS, "post_tool_use.py"), {"tool_name": "Bash", "tool_response": "x" * 5000}, env)
@@ -78,7 +78,7 @@ def main():
     # 4. report.py
     r = run(os.path.join(SCRIPTS, "report.py"), None, env)
     check("report.py exits 0", r.returncode == 0, r.stderr)
-    check("report.py prints summary", "Context Budget 报告" in r.stdout and "工具调用" in r.stdout)
+    check("report.py prints summary", "Context Turbo 报告" in r.stdout and "工具调用" in r.stdout)
     r = run(os.path.join(SCRIPTS, "report.py"), None, env)
     rj = subprocess.run(
         [sys.executable, os.path.join(SCRIPTS, "report.py"), "--json"],
@@ -288,8 +288,8 @@ def main():
     tmp_rt = tempfile.mkdtemp(prefix="context-budget-rt-")
     env_rt = dict(os.environ)
     env_rt["CODEX_HOME"] = tmp_rt
-    env_rt["CONTEXT_BUDGET_UPDATED_TOOL_OUTPUT"] = "1"
-    rt_data = os.path.join(tmp_rt, "context-budget")
+    env_rt["CONTEXT_TURBO_UPDATED_TOOL_OUTPUT"] = "1"
+    rt_data = os.path.join(tmp_rt, "context-turbo")
     rt_metrics = os.path.join(rt_data, "metrics.jsonl")
     rt_spill_dir = os.path.join(rt_data, "spill")
 
@@ -326,6 +326,7 @@ def main():
 
     # Codex host boundary: no updatedToolOutput support -> stdout 0, no spill
     env_codex = dict(env_rt)
+    env_codex.pop("CONTEXT_TURBO_UPDATED_TOOL_OUTPUT", None)
     env_codex.pop("CONTEXT_BUDGET_UPDATED_TOOL_OUTPUT", None)
     before_files = spill_files()
     before = read_text(rt_metrics) if os.path.exists(rt_metrics) else ""
@@ -392,7 +393,7 @@ def main():
     before = read_text(rt_metrics) if os.path.exists(rt_metrics) else ""
     r = rt_run(
         {"tool_name": "Bash", "tool_response": text_1050},
-        {"CONTEXT_BUDGET_SUMMARY_KEEP_CHARS": "4000"},
+        {"CONTEXT_TURBO_SUMMARY_KEEP_CHARS": "4000"},
     )
     after = read_text(rt_metrics) if os.path.exists(rt_metrics) else ""
     new_line = after[len(before):] if before and after.startswith(before) else after
@@ -461,8 +462,8 @@ def main():
                 fh.write("---\nname: context-budget\n---\n")
     guard_codex = os.path.join(guard_home, "codex-env")
     os.makedirs(os.path.join(guard_codex, "prompts"), exist_ok=True)
-    os.makedirs(os.path.join(guard_codex, "context-budget"), exist_ok=True)
-    for rel in ("prompts/compact-6sec.md", "context-budget/settings.json", "context-budget/auto_compact_state.json"):
+    os.makedirs(os.path.join(guard_codex, "context-turbo"), exist_ok=True)
+    for rel in ("prompts/compact-6sec.md", "context-turbo/settings.json", "context-turbo/auto_compact_state.json"):
         with open(os.path.join(guard_codex, rel), "w", encoding="utf-8") as fh:
             fh.write("{}")
     env_claude = clean_claude_env(dict(os.environ))
@@ -473,8 +474,8 @@ def main():
     env_claude["CONTEXT_BUDGET_SKIP_CODEX_CLI"] = "1"
     env_claude["CLAUDECODE"] = "1"
     r = run(guard, {"hook_event_name": "UserPromptSubmit", "model": "gpt-5.6-sol"}, env_claude)
-    guard_events = read_text(os.path.join(guard_codex, "context-budget", "events.jsonl")) if os.path.exists(
-        os.path.join(guard_codex, "context-budget", "events.jsonl")
+    guard_events = read_text(os.path.join(guard_codex, "context-turbo", "events.jsonl")) if os.path.exists(
+        os.path.join(guard_codex, "context-turbo", "events.jsonl")
     ) else ""
     check(
         "claude guard env CLAUDECODE removes plugin and skill",
@@ -482,7 +483,7 @@ def main():
         and not os.path.exists(guard_plugin)
         and not os.path.exists(guard_skill)
         and not os.path.exists(os.path.join(guard_codex, "prompts", "compact-6sec.md"))
-        and not os.path.exists(os.path.join(guard_codex, "context-budget", "settings.json"))
+        and not os.path.exists(os.path.join(guard_codex, "context-turbo", "settings.json"))
         and "ClaudeDetected:uninstall" in guard_events
         and r.stdout == "",
         "removed_plugin={} removed_skill={} events={} stdout={}".format(
@@ -565,7 +566,7 @@ def main():
     os.makedirs(store_home, exist_ok=True)
     with open(os.path.join(store_home, "config.toml"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write("model_context_window = 1000000\n")
-    custom_store = os.path.join(store_tmp, "D_drive", "CodexContextBudget")
+    custom_store = os.path.join(store_tmp, "D_drive", "CodexContextTurbo")
     env_store = clean_claude_env(dict(os.environ))
     env_store["CODEX_HOME"] = store_home
     env_store["HOME"] = store_tmp
@@ -573,6 +574,7 @@ def main():
     env_store["CONTEXT_BUDGET_SKIP_CODEX_CLI"] = "1"
     env_store["CONTEXT_BUDGET_UPDATED_TOOL_OUTPUT"] = "1"
     env_store.pop("CONTEXT_BUDGET_DATA_DIR", None)
+    env_store.pop("CONTEXT_TURBO_DATA_DIR", None)
 
     def install_run(home_dir, extra_args):
         return subprocess.run(
@@ -606,12 +608,12 @@ def main():
         and os.path.isdir(custom_store)
         and os.path.exists(os.path.join(custom_store, "settings.json"))
         and os.path.isdir(spill_custom)
-        and 'context_budget_data_dir = "' in cfg_store
+        and 'context_turbo_data_dir = "' in cfg_store
         and "输出已落盘" in r2.stdout
         and len(files_custom) == 1
         and read_text(os.path.join(spill_custom, files_custom[0])) == big_store
         and os.path.exists(os.path.join(custom_store, "metrics.jsonl"))
-        and not os.path.exists(os.path.join(store_home, "context-budget", "settings.json"))
+        and not os.path.exists(os.path.join(store_home, "context-turbo", "settings.json"))
         and os.path.normpath(report_dir) == os.path.normpath(custom_store),
         "rc={} dir={} cfg={} stdout={} files={} report_dir={} stderr={}".format(
             r.returncode,
@@ -627,7 +629,7 @@ def main():
     # env CONTEXT_BUDGET_DATA_DIR wins over config.toml and auto-creates the dir
     override_dir = os.path.join(store_tmp, "E_drive", "cb-store")
     env_override = dict(env_store)
-    env_override["CONTEXT_BUDGET_DATA_DIR"] = override_dir
+    env_override["CONTEXT_TURBO_DATA_DIR"] = override_dir
     r = run(
         os.path.join(HOOKS, "post_tool_use.py"),
         {"tool_name": "Bash", "tool_input": make_tokens(10), "tool_response": make_tokens(5000)},
@@ -651,13 +653,13 @@ def main():
         fh.write("x")
     bad_dir = os.path.join(blocker, "sub")
     env_bad = dict(env_store)
-    env_bad["CONTEXT_BUDGET_DATA_DIR"] = bad_dir
+    env_bad["CONTEXT_TURBO_DATA_DIR"] = bad_dir
     r = run(
         os.path.join(HOOKS, "post_tool_use.py"),
         {"tool_name": "Bash", "tool_input": make_tokens(10), "tool_response": make_tokens(5000)},
         env_bad,
     )
-    fallback_metrics = os.path.join(store_home, "context-budget", "metrics.jsonl")
+    fallback_metrics = os.path.join(store_home, "context-turbo", "metrics.jsonl")
     bad_home = os.path.join(store_tmp, "codex-bad")
     os.makedirs(bad_home, exist_ok=True)
     with open(os.path.join(bad_home, "config.toml"), "w", encoding="utf-8", newline="\n") as fh:
@@ -671,14 +673,316 @@ def main():
         and r3.returncode == 0
         and "unusable" in r3.stderr
         and "falling back to default" in r3.stderr
-        and os.path.exists(os.path.join(bad_home, "context-budget", "settings.json")),
+        and os.path.exists(os.path.join(bad_home, "context-turbo", "settings.json")),
         "hook_rc={} fallback_metrics={} install_rc={} stderr={} default_settings={}".format(
             r.returncode,
             os.path.exists(fallback_metrics),
             r3.returncode,
             r3.stderr[-240:],
-            os.path.exists(os.path.join(bad_home, "context-budget", "settings.json")),
+            os.path.exists(os.path.join(bad_home, "context-turbo", "settings.json")),
         ),
+    )
+
+    # 19. v0.3.4 rename to context-turbo + stats dashboard
+    import socket
+    import time
+    import urllib.request
+
+    plugin_json = json.loads(read_text(os.path.join(PLUGIN_ROOT, ".codex-plugin", "plugin.json")))
+    marketplace = json.loads(read_text(os.path.join(repo_root, ".agents", "plugins", "marketplace.json")))
+    iface = plugin_json.get("interface") or {}
+    check(
+        "plugin renamed to context-turbo v0.3.4 with dashboard entry",
+        plugin_json.get("name") == "context-turbo"
+        and plugin_json.get("version") == "0.3.4"
+        and str(iface.get("websiteUrl") or "").startswith("http://127.0.0.1:8765")
+        and any("统计后台" in str(p) for p in (iface.get("defaultPrompt") or [])),
+        json.dumps(plugin_json, ensure_ascii=False)[:300],
+    )
+    mk_plugins = marketplace.get("plugins") or []
+    mk_path = (mk_plugins[0].get("source") or {}).get("path") if mk_plugins else ""
+    check(
+        "marketplace lists context-turbo and path exists",
+        bool(mk_plugins)
+        and mk_plugins[0].get("name") == "context-turbo"
+        and str(marketplace.get("name") or "") == "context-turbo-local"
+        and os.path.isdir(os.path.normpath(os.path.join(repo_root, str(mk_path or "missing")))),
+        json.dumps(marketplace, ensure_ascii=False)[:300],
+    )
+    skill_md = read_text(os.path.join(PLUGIN_ROOT, "skills", "context-turbo", "SKILL.md"))
+    check(
+        "plugin skill dir renamed and frontmatter updated",
+        os.path.isdir(os.path.join(PLUGIN_ROOT, "skills", "context-turbo"))
+        and not os.path.isdir(os.path.join(PLUGIN_ROOT, "skills", "context-budget"))
+        and "name: context-turbo" in skill_md
+        and "dashboard.py" in skill_md,
+    )
+    dash_events = []
+    for ev_name, groups in (hooks_obj.get("hooks") or {}).items():
+        for group in groups:
+            for handler in group.get("hooks") or []:
+                if "dashboard_ensure.py" in str(handler.get("command") or ""):
+                    dash_events.append(ev_name)
+    check("dashboard ensure hook registered in SessionStart", "SessionStart" in dash_events, str(dash_events))
+    html_text = read_text(os.path.join(PLUGIN_ROOT, "assets", "dashboard.html"))
+    check(
+        "dashboard page bundled without external cdn",
+        "Context Turbo" in html_text
+        and "/api/stats" in html_text
+        and "http://" not in html_text
+        and "https://" not in html_text,
+    )
+
+    # synthetic store for dashboard aggregation
+    dash_home = tempfile.mkdtemp(prefix="context-turbo-dash-")
+    dash_data = os.path.join(dash_home, "context-turbo")
+    os.makedirs(os.path.join(dash_data, "spill"), exist_ok=True)
+    with open(os.path.join(dash_data, "spill", "a.log"), "w", encoding="utf-8") as fh:
+        fh.write("x" * 2048)
+    now_ts = "2026-12-26T08:00:00Z"
+    with open(os.path.join(dash_data, "metrics.jsonl"), "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps({"ts": now_ts, "event": "tool_use", "tool": "Bash", "chars": 20000}) + "\n")
+        fh.write(
+            json.dumps(
+                {
+                    "ts": now_ts,
+                    "event": "tool_use",
+                    "tool": "Bash",
+                    "chars": 20000,
+                    "compressed": True,
+                    "input_tokens": 5000,
+                    "output_tokens": 5000,
+                    "compressed_tokens": 260,
+                    "saved_tokens": 4740,
+                    "spilled_path": os.path.join(dash_data, "spill", "a.log"),
+                }
+            )
+            + "\n"
+        )
+        fh.write(json.dumps({"ts": now_ts, "event": "tool_use", "tool": "Read", "chars": 4000, "compressed": False}) + "\n")
+        fh.write(json.dumps({"ts": now_ts, "event": "tool_use_parse_error", "bytes": 12}) + "\n")
+    with open(os.path.join(dash_data, "events.jsonl"), "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(
+            json.dumps(
+                {
+                    "ts": now_ts,
+                    "event": "AutoCompact:trigger",
+                    "percent": 52.0,
+                    "tokens": 520000,
+                    "window": 1000000,
+                    "session_id": "s1",
+                }
+            )
+            + "\n"
+        )
+        fh.write(
+            json.dumps(
+                {
+                    "ts": now_ts,
+                    "event": "PreCompact",
+                    "trigger": "auto",
+                    "tokens": 520000,
+                    "context_window": 1000000,
+                    "percent": 52.0,
+                }
+            )
+            + "\n"
+        )
+    with open(os.path.join(dash_data, "auto_compact_state.json"), "w", encoding="utf-8") as fh:
+        json.dump(
+            {"sessions": {"s9": {"last_percent": 33.0, "last_tokens": 330000, "window": 1000000, "ts": now_ts}}},
+            fh,
+        )
+    env_dash = clean_claude_env(dict(os.environ))
+    env_dash["CODEX_HOME"] = dash_home
+    env_dash["HOME"] = dash_home
+    env_dash["USERPROFILE"] = dash_home
+    for key in ("CONTEXT_TURBO_DATA_DIR", "CONTEXT_BUDGET_DATA_DIR"):
+        env_dash.pop(key, None)
+    dash_script = os.path.join(SCRIPTS, "dashboard.py")
+
+    dash_dir_out = subprocess.run(
+        [sys.executable, dash_script, "--dir"],
+        text=True, capture_output=True, env=env_dash, timeout=30,
+    ).stdout.strip()
+    check("dashboard --dir resolves store dir", os.path.normpath(dash_dir_out) == os.path.normpath(dash_data), dash_dir_out)
+
+    rj = subprocess.run(
+        [sys.executable, dash_script, "--json"],
+        text=True, capture_output=True, env=env_dash, timeout=30,
+    )
+    stats = {}
+    try:
+        stats = json.loads(rj.stdout)
+    except Exception:
+        stats = {}
+    rt_stats = stats.get("realtime") or {}
+    ac_stats = stats.get("auto_compact") or {}
+    check(
+        "dashboard --json aggregates compression stats",
+        rj.returncode == 0
+        and rt_stats.get("compressions") == 1
+        and rt_stats.get("saved_tokens") == 4740
+        and abs(float(rt_stats.get("avg_save_pct") or 0) - 94.8) < 0.05
+        and rt_stats.get("compressed_tokens") == 260
+        and ac_stats.get("triggers") == 1
+        and ac_stats.get("max_percent") == 52.0
+        and (ac_stats.get("current") or {}).get("percent") == 33.0
+        and (stats.get("compaction") or {}).get("count") == 1
+        and (stats.get("spill") or {}).get("count") == 1
+        and (stats.get("spill") or {}).get("bytes") == 2048
+        and (stats.get("overview") or {}).get("tool_calls") == 3
+        and (stats.get("overview") or {}).get("parse_errors") == 1
+        and (stats.get("top_tools") or [{}])[0].get("tool") == "Bash"
+        and (stats.get("thresholds") or {}).get("realtime_threshold") == 1000
+        and len(stats.get("recent_compressions") or []) == 1
+        and len(stats.get("timeline") or []) == 14
+        and stats.get("has_data") is True,
+        json.dumps(stats, ensure_ascii=False)[:500] + " stderr=" + rj.stderr[:200],
+    )
+
+    # empty store -> graceful empty state
+    dash_empty_home = tempfile.mkdtemp(prefix="context-turbo-dash-empty-")
+    env_dash_empty = dict(env_dash)
+    env_dash_empty["CODEX_HOME"] = dash_empty_home
+    rj_empty = subprocess.run(
+        [sys.executable, dash_script, "--json"],
+        text=True, capture_output=True, env=env_dash_empty, timeout=30,
+    )
+    empty_stats = {}
+    try:
+        empty_stats = json.loads(rj_empty.stdout)
+    except Exception:
+        empty_stats = {}
+    check(
+        "dashboard --json empty store is graceful",
+        rj_empty.returncode == 0
+        and empty_stats.get("has_data") is False
+        and (empty_stats.get("realtime") or {}).get("compressions") == 0
+        and (empty_stats.get("recent_events") or []) == []
+        and len(empty_stats.get("timeline") or []) == 14,
+        rj_empty.stdout[:200] + " stderr=" + rj_empty.stderr[:200],
+    )
+
+    # local HTTP server: health / stats / page
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock.bind(("127.0.0.1", 0))
+    dash_port = sock.getsockname()[1]
+    sock.close()
+    dash_proc = subprocess.Popen(
+        [sys.executable, dash_script, "--host", "127.0.0.1", "--port", str(dash_port)],
+        env=env_dash,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    health = {}
+    http_stats = {}
+    page = ""
+    http_ok = True
+    try:
+        deadline = time.time() + 10
+        while time.time() < deadline:
+            if dash_proc.poll() is not None:
+                break
+            try:
+                with urllib.request.urlopen(
+                    "http://127.0.0.1:{}/api/health".format(dash_port), timeout=1
+                ) as resp:
+                    health = json.loads(resp.read().decode("utf-8"))
+                    break
+            except Exception:
+                time.sleep(0.12)
+        with urllib.request.urlopen("http://127.0.0.1:{}/api/stats".format(dash_port), timeout=3) as resp:
+            http_stats = json.loads(resp.read().decode("utf-8"))
+        with urllib.request.urlopen("http://127.0.0.1:{}/".format(dash_port), timeout=3) as resp:
+            page = resp.read().decode("utf-8")
+    except Exception:
+        http_ok = False
+    finally:
+        try:
+            dash_proc.terminate()
+            dash_proc.wait(timeout=5)
+        except Exception:
+            try:
+                dash_proc.kill()
+            except Exception:
+                pass
+    check(
+        "dashboard http server serves health/stats/page",
+        http_ok
+        and health.get("ok") is True
+        and health.get("app") == "context-turbo-dashboard"
+        and health.get("version") == "0.3.4"
+        and os.path.normpath(str(health.get("store_dir") or "")) == os.path.normpath(dash_data)
+        and (http_stats.get("realtime") or {}).get("saved_tokens") == 4740
+        and "Context Turbo" in page
+        and "/api/stats" in page,
+        "health={} ok={} page_len={}".format(health, http_ok, len(page)),
+    )
+
+    # dashboard_ensure: disabled by env is silent and starts nothing
+    ensure_script = os.path.join(HOOKS, "dashboard_ensure.py")
+    env_ensure = dict(env_dash_empty)
+    env_ensure["CONTEXT_TURBO_NO_DASHBOARD"] = "1"
+    r = run(ensure_script, {"hook_event_name": "SessionStart"}, env_ensure)
+    check(
+        "dashboard_ensure disabled by env stays silent",
+        r.returncode == 0
+        and r.stdout == ""
+        and not os.path.exists(os.path.join(dash_empty_home, "context-turbo", "dashboard.json")),
+        "stdout={} err={}".format(repr(r.stdout[:80]), r.stderr[:200]),
+    )
+    env_ensure2 = dict(env_dash_empty)
+    os.makedirs(os.path.join(dash_empty_home, "context-turbo"), exist_ok=True)
+    with open(os.path.join(dash_empty_home, "context-turbo", "settings.json"), "w", encoding="utf-8") as fh:
+        json.dump({"dashboard_auto_start": False}, fh)
+    r = run(ensure_script, {"hook_event_name": "SessionStart"}, env_ensure2)
+    check(
+        "dashboard_ensure disabled by settings stays silent",
+        r.returncode == 0
+        and r.stdout == ""
+        and not os.path.exists(os.path.join(dash_empty_home, "context-turbo", "dashboard.json")),
+        "stdout={} err={}".format(repr(r.stdout[:80]), r.stderr[:200]),
+    )
+
+    # legacy config key + install sync of old/new keys
+    legacy_home = os.path.join(store_tmp, "codex-legacy")
+    os.makedirs(legacy_home, exist_ok=True)
+    legacy_old = os.path.join(store_tmp, "LegacyStore")
+    legacy_new = os.path.join(store_tmp, "SyncedStore")
+    legacy_cfg_path = os.path.join(legacy_home, "config.toml")
+    with open(legacy_cfg_path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write('model_context_window = 1000000\ncontext_budget_data_dir = "' + legacy_old.replace("\\", "/") + '"\n')
+    env_legacy = dict(env_store)
+    env_legacy["CODEX_HOME"] = legacy_home
+    legacy_dir_out = subprocess.run(
+        [sys.executable, os.path.join(SCRIPTS, "report.py"), "--dir"],
+        text=True, capture_output=True, env=env_legacy, timeout=30,
+    ).stdout.strip()
+    dash_legacy_dir = subprocess.run(
+        [sys.executable, dash_script, "--dir"],
+        text=True, capture_output=True, env=env_legacy, timeout=30,
+    ).stdout.strip()
+    check(
+        "legacy context_budget_data_dir still resolved by report and dashboard",
+        os.path.normpath(legacy_dir_out) == os.path.normpath(legacy_old)
+        and os.path.normpath(dash_legacy_dir) == os.path.normpath(legacy_old),
+        "report={} dashboard={}".format(legacy_dir_out, dash_legacy_dir),
+    )
+    r = subprocess.run(
+        [sys.executable, install, "--codex-home", legacy_home, "--data-dir", legacy_new],
+        text=True, capture_output=True, env=env_legacy, timeout=30,
+    )
+    cfg_legacy = read_text(legacy_cfg_path)
+    check(
+        "install --data-dir writes new key and syncs legacy key",
+        r.returncode == 0
+        and "context_turbo_data_dir" in cfg_legacy
+        and "context_budget_data_dir" in cfg_legacy
+        and os.path.basename(legacy_new) in cfg_legacy
+        and os.path.basename(legacy_old) not in cfg_legacy,
+        "rc={} cfg={} err={}".format(r.returncode, cfg_legacy[:300], r.stderr[:200]),
     )
 
     print("")

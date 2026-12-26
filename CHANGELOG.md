@@ -1,5 +1,28 @@
 # Changelog
 
+## v0.3.4 — 2026-12-26
+
+小更新：新增本地「压缩统计后台」（入口在插件段），插件更名为 **Context Turbo**（`context-turbo`）。
+
+### Added
+- **`scripts/dashboard.py`（本地压缩统计后台，stdlib only）**：聚合存储目录下的 `metrics.jsonl`、`events.jsonl`、`spill/`、`auto_compact_state.json`、`settings.json`，提供统计 JSON 与本地 HTTP 服务。默认只监听 `127.0.0.1:8765`（`--host` / `--port` 或 `CONTEXT_TURBO_DASHBOARD_PORT`，被占用自动顺延），路由 `/`（页面）、`/api/stats`（统计）、`/api/health`（健康检查）、`/api/refresh`（立即重算）。CLI：`--open`（拉起后台并开浏览器）、`--ensure`（只拉起并打印 URL）、`--daemon`（后台守护，状态/PID 写 `dashboard.json`）、`--stop`、`--json`（直接打印统计）、`--dir`（打印存储目录）。统计口径：累计节省 tokens、实时压缩次数 / 平均节省率 / 压缩前后 token、自动压缩触发次数 / 最高水位 / 当前会话水位、PreCompact 压缩整理次数与平均水位、落盘文件数与体积、近 14 天逐日趋势、工具输出 TOP 10 排行、最近 12 条压缩明细、最近 20 条事件时间线、生效阈值与存储信息；无数据时返回空态结构。
+- **`assets/dashboard.html`（统计后台页面）**：单文件内联 CSS/JS、无外链 CDN，深色卡片风 + 品牌绿 `#10A37F`。展示 8 个 KPI 卡（累计节省 tokens、实时压缩次数、平均节省率、自动压缩触发、压缩整理、落盘文件、工具调用、活跃天数）、近 14 天压缩趋势 SVG 图（柱=节省 tokens，折线=压缩次数）、自动压缩水位表（含 50% 自动压缩线刻度与最近触发列表）、最近压缩明细表、工具输出排行、最近事件时间线、阈值与存储信息；空数据时显示提示，每 5 秒自动刷新并带手动刷新按钮。
+- **`hooks/scripts/dashboard_ensure.py`**：`SessionStart` 钩子，静默拉起本地统计后台（detached、仅 127.0.0.1），stdout 始终 0 字节、不占上下文；可在 `settings.json` 写 `{"dashboard_auto_start": false}` 或设环境变量 `CONTEXT_TURBO_NO_DASHBOARD=1`（旧名 `CONTEXT_BUDGET_NO_DASHBOARD` 兼容）关闭自动启动。
+- **插件段入口**：`plugin.json` 的 `interface.websiteUrl = "http://127.0.0.1:8765/"`，`defaultPrompt` 增加「打开 Context Turbo 统计后台」，插件页打开 Context Turbo 即可进入后台；同时新增 `keywords`（`turbo` / `dashboard`）。
+- **向后兼容更名**：`_common.py` 新增 `CONTEXT_TURBO_*` 环境变量优先读取（旧 `CONTEXT_BUDGET_*` 兜底）、新配置键 `context_turbo_data_dir` / `context_turbo_store_dir`（旧 `context_budget_data_dir` / `context_budget_store_dir` 仍读取）、新指针文件 `$CODEX_HOME/context-turbo/store_path.txt`（旧指针仍读取）、Claude 自动卸载同时识别 `context-turbo` / `context-budget` 两种插件名与技能目录。
+- **`tests/selftest.py`**：适配 v0.3.4 新名与新默认目录；新增插件清单/市场/技能名检查、`hooks.json` 含 `dashboard_ensure` 检查、`dashboard.py --json` 聚合断言、`--dir`、HTTP 服务 `/` `/api/stats` `/api/health` 断言、`install.py --data-dir` 写新键并同步旧键、仅旧键配置仍生效等用例。
+
+### Changed
+- 版本号 `0.3.3` → `0.3.4`（小更新）；插件名 `context-budget` → `context-turbo`，目录 `plugins/context-budget` → `plugins/context-turbo`，插件内 skill 目录 `skills/context-budget` → `skills/context-turbo`（skill frontmatter `name: context-turbo`），marketplace `context-budget-local` → `context-turbo-local`，显示名 `Context Budget` → `Context Turbo`。
+- 默认存储目录 `$CODEX_HOME/context-budget` → `$CODEX_HOME/context-turbo`；`install.py --data-dir` 写新键 `context_turbo_data_dir`（旧键存在时同步更新），`--reset-data-dir` 同时清理新旧指针文件；打印的安装指引更新为 `codex plugin add context-turbo@context-turbo-local` 并增加统计后台地址与 `dashboard.py --open` 提示。
+- `hooks.json`：`SessionStart` 第一组新增 `dashboard_ensure.py`；statusMessage 统一为 `Context Turbo:`。hook 消息与日志前缀（`auto_compact_guard.py`、`post_tool_use.py`、`post_compact_guard.py`、`claude_guard.py`、`report.py`）统一改为 `Context Turbo` / `[context-turbo]`。
+- `config/config.toml.example`：标题改为 Context Turbo v0.3.4，存储目录示例改用 `context_turbo_data_dir` 并注明旧键兼容，新增 `# dashboard_port = 8765` 说明。
+- 文档同步：`README.md`（标题、v0.3.4 更新段、目录树、包内容表、快速开始、统计后台用法、升级提示 v0.3.3→v0.3.4、说明与边界）、`skills/context-turbo/SKILL.md`（新名 + 后台统计章节）、`skills/context-turbo/references/output.md`、`universal/*` 的存储目录与脚本路径引用更新；通用版 `universal/` 的 skill 名称保持 `context-budget` 不变。
+
+### 更新原因
+- 用户希望看到插件每次压缩到底省了多少、压缩了几次、自动压缩在什么水位触发、落盘占了多少空间，需要一个集中查看的后台，且入口放在 Codex 的插件页（插件段）。
+- 原插件名 Context Budget 容易和系统「预算」概念混淆，更名为 Context Turbo 以突出「加速/节流」定位，同时保留全部旧配置、旧环境变量与旧存储目录的兼容，避免升级后丢数据或失效。
+
 ## v0.3.3 — 2026-12-25
 
 小更新：压缩落盘/日志/状态的存储目录可自定义，可放到非系统盘（如 `D:\CodexContextBudget`）。

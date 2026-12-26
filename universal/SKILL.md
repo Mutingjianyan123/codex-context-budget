@@ -3,7 +3,7 @@ name: context-budget
 description: 当任务涉及大范围代码/文件勘查、处理长日志或大输出、长会话接近上下文水位，或用户提到上下文、token、压缩、compact 时使用。提供 1000 token 实时压缩闸门、节流规则、落盘方法、子代理委派与六段交接模板，适用于任何 AI 助手。
 ---
 
-# Context Budget（AI 通用版）
+# Context Turbo（AI 通用版）
 
 目标：让上下文里只留「结论 + 指针」，把原文放进文件。**按需只读一份参考，不要全部读取。**
 
@@ -27,4 +27,5 @@ description: 当任务涉及大范围代码/文件勘查、处理长日志或大
 ## 配套脚本（可选）
 
 - `benchmarks/stream_summary.py <file>`：超大文件流式统计示例（4 MB 日志只输出约 110 字符）。
-- `plugins/context-budget/scripts/report.py`：Codex 侧 hook 用量报告（默认 `.codex/context-budget/*.jsonl`，可用 `context_budget_data_dir` / `CONTEXT_BUDGET_DATA_DIR` 指到非系统盘）。
+- `plugins/context-turbo/scripts/report.py`：Codex 侧 hook 用量报告（默认 `.codex/context-turbo/*.jsonl`，可用 `context_turbo_data_dir` / `CONTEXT_TURBO_DATA_DIR` 指到非系统盘；旧名 `context-budget` / `context_budget_data_dir` 仍兼容）。
+- `plugins/context-turbo/scripts/dashboard.py --open`：本地压缩统计后台（仅 `127.0.0.1:8765`，统计压缩次数、节省 token、自动压缩水位、落盘大小等）。

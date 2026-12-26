@@ -3,7 +3,7 @@
 
 If the current host is Claude / Anthropic (Claude Code env vars, a Claude
 model in the hook payload or transcript, or a plugin path under .claude),
-Context Budget uninstalls itself automatically. On any other host this hook
+Context Turbo uninstalls itself automatically. On any other host this hook
 is a zero-cost no-op (stdout stays empty).
 """
 import os
@@ -35,7 +35,7 @@ def main():
     result = c.auto_uninstall(payload)
     try:
         print(
-            "[context-budget] Claude/Anthropic detected; auto-uninstall complete (removed={}, errors={})".format(
+            "[context-turbo] Claude/Anthropic detected; auto-uninstall complete (removed={}, errors={})".format(
                 len(result.get("removed") or []), len(result.get("errors") or [])
             ),
             file=sys.stderr,

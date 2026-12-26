@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Shared helpers for Context Budget hooks (stdlib only, Python 3.8+)."""
+"""Shared helpers for Context Turbo hooks (stdlib only, Python 3.8+)."""
 import datetime
 import json
 import os
@@ -14,13 +14,36 @@ def codex_home():
     return os.path.expanduser(raw)
 
 
-DATA_DIR_ENV = "CONTEXT_BUDGET_DATA_DIR"
-_DATA_DIR_KEYS = ("context_budget_data_dir", "context_budget_store_dir")
+DATA_DIR_ENV = "CONTEXT_TURBO_DATA_DIR"
+LEGACY_DATA_DIR_ENV = "CONTEXT_BUDGET_DATA_DIR"
+
+
+def env_value(suffix):
+    """Read CONTEXT_TURBO_<suffix> (v0.3.4 name) then legacy CONTEXT_BUDGET_<suffix>."""
+    for prefix in ("CONTEXT_TURBO_", "CONTEXT_BUDGET_"):
+        val = os.environ.get(prefix + suffix)
+        if val is not None:
+            return val
+    return None
+# v0.3.4: renamed plugin (context-turbo). New keys win; legacy context_budget_*
+# keys from v0.3.3 installs are still honoured.
+_DATA_DIR_KEYS = (
+    "context_turbo_data_dir",
+    "context_turbo_store_dir",
+    "context_budget_data_dir",
+    "context_budget_store_dir",
+)
+LEGACY_DATA_DIR_KEYS = ("context_budget_data_dir", "context_budget_store_dir")
 _ENSURED_DIRS = set()
 
 
 def default_data_dir():
-    """Default store dir: $CODEX_HOME/context-budget (usually on the system drive)."""
+    """Default store dir: $CODEX_HOME/context-turbo (usually on the system drive)."""
+    return os.path.join(codex_home(), "context-turbo")
+
+
+def legacy_data_dir():
+    """Pre-0.3.4 default store dir: $CODEX_HOME/context-budget (read-only fallback)."""
     return os.path.join(codex_home(), "context-budget")
 
 
@@ -40,13 +63,11 @@ def normalize_dir_arg(raw):
     return os.path.abspath(os.path.normpath(text))
 
 
-def _pointer_dir():
-    """Optional pointer file ($CODEX_HOME/context-budget/store_path.txt) -> custom dir."""
-    pointer = os.path.join(default_data_dir(), "store_path.txt")
+def _read_pointer(path):
     try:
-        if not os.path.isfile(pointer):
+        if not os.path.isfile(path):
             return ""
-        with open(pointer, "r", encoding="utf-8", errors="replace") as fh:
+        with open(path, "r", encoding="utf-8", errors="replace") as fh:
             for line in fh:
                 s = line.strip()
                 if not s or s.startswith("#"):
@@ -57,11 +78,25 @@ def _pointer_dir():
     return ""
 
 
+def _pointer_dir():
+    """Optional pointer file ($CODEX_HOME/context-turbo/store_path.txt) -> custom dir.
+
+    Falls back to the legacy $CODEX_HOME/context-budget/store_path.txt pointer
+    written by v0.3.3 installs.
+    """
+    for base in (default_data_dir(), legacy_data_dir()):
+        found = _read_pointer(os.path.join(base, "store_path.txt"))
+        if found:
+            return found
+    return ""
+
+
 def configured_data_dir():
     """Custom store dir from env / config.toml / pointer file. Returns (path, source)."""
-    env_dir = normalize_dir_arg(os.environ.get(DATA_DIR_ENV))
-    if env_dir:
-        return env_dir, "env:" + DATA_DIR_ENV
+    for env_name in (DATA_DIR_ENV, LEGACY_DATA_DIR_ENV):
+        env_dir = normalize_dir_arg(os.environ.get(env_name))
+        if env_dir:
+            return env_dir, "env:" + env_name
     try:
         cfg = read_config()
     except Exception:
@@ -98,13 +133,15 @@ def ensure_dir_writable(path):
 
 
 def data_dir():
-    """Context Budget store dir (spill dumps, metrics/events logs, state, settings).
+    """Context Turbo store dir (spill dumps, metrics/events logs, state, settings).
 
-    Priority (v0.3.3):
-      1. $CONTEXT_BUDGET_DATA_DIR
-      2. config.toml root key `context_budget_data_dir` (or `context_budget_store_dir`)
-      3. $CODEX_HOME/context-budget/store_path.txt pointer file
-      4. default $CODEX_HOME/context-budget
+    Priority (v0.3.4):
+      1. $CONTEXT_TURBO_DATA_DIR (legacy alias: $CONTEXT_BUDGET_DATA_DIR)
+      2. config.toml root key `context_turbo_data_dir` / `context_turbo_store_dir`
+         (legacy keys `context_budget_data_dir` / `context_budget_store_dir` kept)
+      3. $CODEX_HOME/context-turbo/store_path.txt pointer file
+         (legacy $CODEX_HOME/context-budget/store_path.txt kept)
+      4. default $CODEX_HOME/context-turbo
     A custom dir that cannot be created or written falls back to the default dir,
     so hooks never crash on an unmounted / read-only non-system drive.
     """
@@ -171,7 +208,7 @@ def read_stdin_json(limit=MAX_STDIN_BYTES):
             raw_bytes = raw.encode("utf-8", errors="replace")
             truncated = len(raw_bytes) >= limit
     except Exception as exc:
-        print("[context-budget] stdin read failed: {}".format(exc), file=sys.stderr)
+        print("[context-turbo] stdin read failed: {}".format(exc), file=sys.stderr)
         return {"_parse_error": True, "_bytes": 0, "_truncated": False}
     if not raw or not raw.strip():
         return {}
@@ -179,7 +216,7 @@ def read_stdin_json(limit=MAX_STDIN_BYTES):
         obj = json.loads(raw)
     except Exception as exc:
         print(
-            "[context-budget] stdin JSON parse failed (bytes={}, truncated={}): {}".format(
+            "[context-turbo] stdin JSON parse failed (bytes={}, truncated={}): {}".format(
                 len(raw_bytes), truncated, exc
             ),
             file=sys.stderr,
@@ -187,7 +224,7 @@ def read_stdin_json(limit=MAX_STDIN_BYTES):
         return {"_parse_error": True, "_bytes": len(raw_bytes), "_truncated": truncated}
     if truncated:
         print(
-            "[context-budget] stdin payload exceeded {} bytes and was truncated".format(limit),
+            "[context-turbo] stdin payload exceeded {} bytes and was truncated".format(limit),
             file=sys.stderr,
         )
     if isinstance(obj, dict):
@@ -272,7 +309,7 @@ def auto_compact_percent(settings=None):
     if settings is None:
         settings = load_settings()
     candidates = [
-        os.environ.get("CONTEXT_BUDGET_AUTO_COMPACT_PERCENT"),
+        env_value("AUTO_COMPACT_PERCENT"),
         settings.get("auto_compact_percent"),
         50.0,
     ]
@@ -289,7 +326,7 @@ def auto_compact_percent(settings=None):
 def context_window(settings=None):
     if settings is None:
         settings = load_settings()
-    env_val = os.environ.get("CONTEXT_BUDGET_CONTEXT_WINDOW") or os.environ.get("CONTEXT_BUDGET_WINDOW")
+    env_val = env_value("CONTEXT_WINDOW") or env_value("WINDOW")
     try:
         if env_val and int(str(env_val).strip()) > 0:
             return int(str(env_val).strip())
@@ -475,7 +512,10 @@ def count_tokens_fast(text, threshold=1000):
 
 def _num_setting(env_key, settings, setting_key, cfg_keys, default):
     raw_values = []
-    env_val = os.environ.get(env_key)
+    if env_key.startswith("CONTEXT_BUDGET_"):
+        env_val = env_value(env_key[len("CONTEXT_BUDGET_"):])
+    else:
+        env_val = os.environ.get(env_key)
     if env_val is not None:
         raw_values.append(env_val)
     if isinstance(settings, dict) and setting_key in settings:
@@ -556,12 +596,13 @@ def updated_tool_output_enabled(settings=None, payload=None):
 
     Defaults to False for Codex (stdout must stay 0 bytes). Enable for hosts
     such as WorkBuddy CLI / CodeBuddy Code / IDE hooks via env
-    CONTEXT_BUDGET_UPDATED_TOOL_OUTPUT=1, settings.json
-    {"updated_tool_output": true}, or hook payload supports_updated_tool_output.
+    CONTEXT_TURBO_UPDATED_TOOL_OUTPUT=1 (legacy: CONTEXT_BUDGET_UPDATED_TOOL_OUTPUT),
+    settings.json {"updated_tool_output": true}, or hook payload
+    supports_updated_tool_output.
     """
     if settings is None:
         settings = load_settings()
-    env_val = os.environ.get("CONTEXT_BUDGET_UPDATED_TOOL_OUTPUT")
+    env_val = env_value("UPDATED_TOOL_OUTPUT")
     if env_val is not None:
         return _truthy(env_val)
     if isinstance(payload, dict):
@@ -658,7 +699,7 @@ def detect_claude(payload=None):
             latest = latest_context_tokens(transcript_path)
             if latest and _claude_text(str(latest.get("model") or "")):
                 signals.append("transcript.model={}".format(str(latest.get("model"))[:60]))
-    for var in ("PLUGIN_ROOT", "CONTEXT_BUDGET_PLUGIN_ROOT"):
+    for var in ("PLUGIN_ROOT", "CONTEXT_TURBO_PLUGIN_ROOT", "CONTEXT_BUDGET_PLUGIN_ROOT"):
         path = os.environ.get(var) or ""
         normalized = path.replace("\\", "/").lower()
         if "/.claude/" in normalized or "/claude/" in normalized or normalized.endswith("/claude"):
@@ -674,6 +715,7 @@ def detect_claude(payload=None):
 
 
 def _is_context_budget_dir(path):
+    """True when `path` is a Context Turbo (or legacy Context Budget) plugin dir."""
     if not path or not os.path.isdir(path):
         return False
     try:
@@ -681,7 +723,7 @@ def _is_context_budget_dir(path):
         if os.path.isfile(manifest):
             with open(manifest, "r", encoding="utf-8", errors="replace") as fh:
                 obj = json.load(fh)
-            if isinstance(obj, dict) and obj.get("name") == "context-budget":
+            if isinstance(obj, dict) and obj.get("name") in ("context-turbo", "context-budget"):
                 return True
     except Exception:
         pass
@@ -690,7 +732,7 @@ def _is_context_budget_dir(path):
         if os.path.isfile(skill):
             with open(skill, "r", encoding="utf-8", errors="replace") as fh:
                 head = fh.read(4096)
-            if re.search(r"(?m)^name:\s*context-budget\s*$", head):
+            if re.search(r"(?m)^name:\s*(context-turbo|context-budget)\s*$", head):
                 return True
     except Exception:
         pass
@@ -735,18 +777,19 @@ def _remove_context_budget_dir(path, removed, errors):
 
 
 def auto_uninstall(payload=None):
-    """Uninstall Context Budget when Claude/Anthropic is detected.
+    """Uninstall Context Turbo when Claude/Anthropic is detected.
 
     Removes the installed Codex plugin directory (only when it is exposed via
-    PLUGIN_ROOT / CONTEXT_BUDGET_PLUGIN_ROOT and validates as context-budget),
-    any installed Claude skill directory (~/.claude/skills/context-budget or
-    $CLAUDE_CONFIG_DIR/skills/context-budget), the Codex compact prompt and
-    plugin settings; metrics/events logs are kept for audit.
+    PLUGIN_ROOT / CONTEXT_TURBO_PLUGIN_ROOT / CONTEXT_BUDGET_PLUGIN_ROOT and
+    validates as context-turbo or legacy context-budget), any installed Claude
+    skill directory (~/.claude/skills/context-turbo or context-budget or
+    $CLAUDE_CONFIG_DIR/skills/...), the Codex compact prompt and plugin
+    settings; metrics/events logs are kept for audit.
     """
     removed = []
     errors = []
     candidates = []
-    for var in ("CONTEXT_BUDGET_PLUGIN_ROOT", "PLUGIN_ROOT"):
+    for var in ("CONTEXT_TURBO_PLUGIN_ROOT", "CONTEXT_BUDGET_PLUGIN_ROOT", "PLUGIN_ROOT"):
         val = os.environ.get(var)
         if val:
             candidates.append(os.path.abspath(os.path.expanduser(val)))
@@ -758,9 +801,11 @@ def auto_uninstall(payload=None):
     except Exception:
         pass
     claude_home = os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude"
-    candidates.append(os.path.join(os.path.expanduser(claude_home), "skills", "context-budget"))
+    for skill_name in ("context-turbo", "context-budget"):
+        candidates.append(os.path.join(os.path.expanduser(claude_home), "skills", skill_name))
     if isinstance(payload, dict) and payload.get("cwd"):
-        candidates.append(os.path.join(str(payload.get("cwd")), ".claude", "skills", "context-budget"))
+        for skill_name in ("context-turbo", "context-budget"):
+            candidates.append(os.path.join(str(payload.get("cwd")), ".claude", "skills", skill_name))
     seen = set()
     for path in candidates:
         if path in seen:
@@ -768,22 +813,25 @@ def auto_uninstall(payload=None):
         seen.add(path)
         _remove_context_budget_dir(path, removed, errors)
 
-    if not os.environ.get("CONTEXT_BUDGET_SKIP_CODEX_CLI"):
+    if not env_value("SKIP_CODEX_CLI"):
         codex_bin = shutil.which("codex")
         if codex_bin:
-            try:
-                subprocess.run(
-                    [codex_bin, "plugin", "remove", "context-budget"],
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    timeout=8,
-                )
-                removed.append("codex plugin remove context-budget (attempted)")
-            except Exception as exc:
-                errors.append("codex plugin remove: {}".format(exc))
+            for plugin_name in ("context-turbo", "context-budget"):
+                try:
+                    subprocess.run(
+                        [codex_bin, "plugin", "remove", plugin_name],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        timeout=8,
+                    )
+                    removed.append("codex plugin remove {} (attempted)".format(plugin_name))
+                except Exception as exc:
+                    errors.append("codex plugin remove {}: {}".format(plugin_name, exc))
 
     for rel in (
         os.path.join("prompts", "compact-6sec.md"),
+        os.path.join("context-turbo", "settings.json"),
+        os.path.join("context-turbo", "auto_compact_state.json"),
         os.path.join("context-budget", "settings.json"),
         os.path.join("context-budget", "auto_compact_state.json"),
     ):
@@ -798,7 +846,7 @@ def auto_uninstall(payload=None):
 
 
 def append_jsonl(filename, record):
-    """Append one JSON line to ~/.codex/context-budget/<filename>. Never raises."""
+    """Append one JSON line to <store dir>/<filename>. Never raises."""
     try:
         path = os.path.join(data_dir(), filename)
         with open(path, "a", encoding="utf-8") as fh:

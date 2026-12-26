@@ -1,10 +1,10 @@
-# 各 AI 平台安装方法（Context Budget 通用版）
+# 各 AI 平台安装方法（Context Turbo 通用版）
 
 核心只有两样：`universal/SKILL.md`（+ `references/`、`prompts/`）和 `universal/system-prompt.md`（一句话规则）。各工具二选一或都用。
 
 | 平台 / 工具 | 怎么装 |
 |---|---|
-| **OpenAI Codex CLI / ChatGPT 桌面（Codex 模式）** | 本仓库就是本地 marketplace：`codex plugin add context-budget@context-budget-local`，或在 `/plugins` 里添加本目录；装完在 `/hooks` 信任 5 类 hook 事件，并运行 `plugins/context-budget/scripts/install.py`（自动把自动压缩阈值设为窗口 50%，并写入 1000 token 实时压缩闸门默认设置）。也可直接用通用版：把 `universal/` 拷到 `~/.codex/skills/context-budget/` |
+| **OpenAI Codex CLI / ChatGPT 桌面（Codex 模式）** | 本仓库就是本地 marketplace：`codex plugin add context-turbo@context-turbo-local`，或在 `/plugins` 里添加本目录；装完在 `/hooks` 信任 5 类 hook 事件，并运行 `plugins/context-turbo/scripts/install.py`（自动把自动压缩阈值设为窗口 50%，并写入 1000 token 实时压缩闸门默认设置）。也可直接用通用版：把 `universal/` 拷到 `~/.codex/skills/context-budget/` |
 | **Cursor / Windsurf / Cline / Continue** | 把 `universal/system-prompt.md` 粘进 `.cursor/rules/context-budget.mdc`（frontmatter 加 `alwaysApply: true`）、`.windsurfrules`、`.clinerules` 或各自的 Custom Instructions |
 | **Gemini CLI** | 把 `universal/system-prompt.md` 追加到项目根 `GEMINI.md` 或 `~/.gemini/GEMINI.md` |
 | **豆包办公（Doubao Work）** | 把 `universal/SKILL.md` + `references/` + `prompts/` 拷到 `…/DoubaoWork/skills/context-budget/` |
@@ -22,7 +22,7 @@
 
 ## 只针对 Codex 的额外能力（可选）
 
-`plugins/context-budget/` 里的 5 类 hooks（`SessionStart`（含 `compact`）/`PreCompact`/`PostToolUse`/`UserPromptSubmit`，其中 `SessionStart` 启动时的 `claude_guard.py` 负责检测 Claude/Anthropic 并自动卸载）、1000 token 实时压缩闸门（`PostToolUse`）、`scripts/report.py` 与 `scripts/install.py` 的 50% 阈值写入是 Codex 插件事件机制的封装；其他 AI 工具没有同名事件，不装也不影响通用规则生效（实时闸门与 50% 自动压缩线靠 `SKILL.md` / `system-prompt.md` 的规则执行）。
+`plugins/context-turbo/` 里的 5 类 hooks（`SessionStart`（含 `compact`）/`PreCompact`/`PostToolUse`/`UserPromptSubmit`，其中 `SessionStart` 启动时的 `claude_guard.py` 负责检测 Claude/Anthropic 并自动卸载、`dashboard_ensure.py` 负责拉起本地统计后台）、1000 token 实时压缩闸门（`PostToolUse`）、`scripts/report.py`、`scripts/dashboard.py`（本地压缩统计后台，插件页 / `--open` 进入）与 `scripts/install.py` 的 50% 阈值写入是 Codex 插件事件机制的封装；其他 AI 工具没有同名事件，不装也不影响通用规则生效（实时闸门与 50% 自动压缩线靠 `SKILL.md` / `system-prompt.md` 的规则执行）。
 
 ## 通用版里的路径
 

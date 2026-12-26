@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Summarise Context Budget logs: tool output sizes and compaction events.
+"""Summarise Context Turbo logs: tool output sizes and compaction events.
 
 Usage: python3 scripts/report.py [--json] [--dir]
-Reads the store dir: $CONTEXT_BUDGET_DATA_DIR, else config.toml
-`context_budget_data_dir`, else $CODEX_HOME/context-budget (respects CODEX_HOME).
+Reads the store dir: $CONTEXT_TURBO_DATA_DIR (legacy CONTEXT_BUDGET_DATA_DIR),
+else config.toml `context_turbo_data_dir` / `context_budget_data_dir`,
+else $CODEX_HOME/context-turbo (respects CODEX_HOME).
 With --dir it prints only the resolved store directory.
+For the full stats dashboard run scripts/dashboard.py (web console).
 """
 import argparse
 import json
@@ -27,7 +29,7 @@ def codex_home():
 def data_dir():
     if _cb is not None:
         return _cb.data_dir()
-    return os.path.join(codex_home(), "context-budget")
+    return os.path.join(codex_home(), "context-turbo")
 
 
 def load_jsonl(name):
@@ -103,7 +105,7 @@ def main():
         print(json.dumps(summary, ensure_ascii=False, indent=2))
         return 0
 
-    print("Context Budget 报告（粗估，仅本机日志）")
+    print("Context Turbo 报告（粗估，仅本机日志）")
     print(
         "工具调用: {calls} 次 | 输出合计 {kb} KB | 粗估 {tok} tokens".format(
             calls=summary["tool_calls"], kb=summary["output_kb"], tok=summary["approx_tokens"]

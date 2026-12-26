@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
-"""Install helper for Context Budget.
+"""Install helper for Context Turbo.
 
 Copies the 6-section compact prompt into $CODEX_HOME/prompts/, sets
 model_auto_compact_token_limit to 50% of model_context_window in
 $CODEX_HOME/config.toml (existing config is backed up to config.toml.bak), and
 writes settings.json for the auto-compact guard.
 
-v0.3.3: the store dir (spill dumps, metrics/events logs, state, settings) is
-configurable and may live on a non-system drive, e.g.
-`install.py --data-dir D:\\CodexContextBudget`. It is persisted as the root key
-`context_budget_data_dir` in config.toml (and a store_path.txt pointer under
-$CODEX_HOME/context-budget for hosts that do not read config.toml). Hooks also
-honour the CONTEXT_BUDGET_DATA_DIR env var. Unusable paths warn and fall back
-to the default store dir.
+v0.3.4: renamed plugin (context-turbo). The store dir (spill dumps,
+metrics/events logs, state, settings) stays configurable and may live on a
+non-system drive, e.g. `install.py --data-dir D:\\CodexContextBudget`. It is
+persisted as the root key `context_turbo_data_dir` in config.toml (legacy
+`context_budget_data_dir` is kept in sync when present) and as a store_path.txt
+pointer under $CODEX_HOME/context-turbo for hosts that do not read config.toml.
+Hooks also honour the CONTEXT_TURBO_DATA_DIR env var (legacy
+CONTEXT_BUDGET_DATA_DIR still works). Unusable paths warn and fall back to the
+default store dir ($CODEX_HOME/context-turbo).
 
 Usage:
   python3 scripts/install.py [--codex-home PATH] [--force]
@@ -77,6 +79,20 @@ def _set_root_key(text, key, value, newline="\n"):
     return out
 
 
+DATA_DIR_KEY = "context_turbo_data_dir"
+LEGACY_DATA_DIR_KEYS = ("context_budget_data_dir", "context_budget_store_dir")
+
+
+def _set_data_dir_keys(text, value, newline="\n"):
+    """Write the v0.3.4 data-dir root key and keep legacy keys in sync if present."""
+    text = _set_root_key(text, DATA_DIR_KEY, value, newline)
+    for key in LEGACY_DATA_DIR_KEYS:
+        lines = text.splitlines(True)
+        if _find_root_key(lines, key, _root_end(lines)) != -1:
+            text = _set_root_key(text, key, value, newline)
+    return text
+
+
 def _parse_int_from_config(text, key):
     for raw in text.splitlines():
         s = raw.strip()
@@ -123,12 +139,12 @@ def main():
         "--data-dir",
         default=None,
         help="custom store dir for spill dumps / logs / state, e.g. D:\\CodexContextBudget "
-        "(default: $CODEX_HOME/context-budget)",
+        "(default: $CODEX_HOME/context-turbo)",
     )
     parser.add_argument(
         "--reset-data-dir",
         action="store_true",
-        help="drop the custom store dir and go back to $CODEX_HOME/context-budget",
+        help="drop the custom store dir and go back to $CODEX_HOME/context-turbo",
     )
     parser.add_argument(
         "--realtime-threshold",
@@ -182,7 +198,7 @@ def main():
                 pass
             result = cb.auto_uninstall({"cwd": os.getcwd(), "source": "install"})
             print(
-                "[blocked] Claude/Anthropic detected ({}); Context Budget auto-uninstalled "
+                "[blocked] Claude/Anthropic detected ({}); Context Turbo auto-uninstalled "
                 "(removed={}, errors={}). Install aborted.".format(
                     ", ".join(signals[:4]),
                     len(result.get("removed") or []),
@@ -228,9 +244,10 @@ def main():
         "min_save_ratio": args.min_save_ratio,
     }
 
-    # ── v0.3.3 store dir (custom / non-system drive) ───────────────────
-    default_dir = os.path.join(home, "context-budget")
+    # ── v0.3.3 store dir (custom / non-system drive; v0.3.4 context-turbo) ──
+    default_dir = os.path.join(home, "context-turbo")
     pointer_file = os.path.join(default_dir, "store_path.txt")
+    legacy_pointer_file = os.path.join(home, "context-budget", "store_path.txt")
     custom_dir = None
     if args.reset_data_dir:
         print("[ok] store dir reset to default: {}".format(default_dir))
@@ -306,9 +323,8 @@ def main():
             config_text = _set_root_key(config_text, "model_auto_compact_token_limit", limit, newline)
             config_dirty = True
         if (custom_dir or args.reset_data_dir) and os.path.exists(config_path):
-            config_text = _set_root_key(
+            config_text = _set_data_dir_keys(
                 config_text,
-                "context_budget_data_dir",
                 _toml_string(custom_dir or ""),
                 newline,
             )
@@ -333,12 +349,18 @@ def main():
                 fh.write(custom_dir + "\n")
         except Exception as exc:
             print("[warn] failed to write pointer {}: {}".format(pointer_file, exc))
-    else:
         try:
-            if os.path.isfile(pointer_file):
-                os.remove(pointer_file)
+            if os.path.isfile(legacy_pointer_file):
+                os.remove(legacy_pointer_file)
         except Exception:
             pass
+    else:
+        for stale in (pointer_file, legacy_pointer_file):
+            try:
+                if os.path.isfile(stale):
+                    os.remove(stale)
+            except Exception:
+                pass
 
     data_dir = custom_dir or default_dir
     os.makedirs(os.path.join(data_dir, "spill"), exist_ok=True)
@@ -352,14 +374,18 @@ def main():
     print("")
     print("Next steps:")
     print("  1. Add this plugin's marketplace to Codex, then install it:")
-    print("       codex plugin add context-budget@context-budget-local")
+    print("       codex plugin add context-turbo@context-turbo-local")
     print("     (or start codex in the codex-context-budget folder and use /plugins)")
-    print("  2. Restart Codex, open /hooks, and trust the Context Budget hooks.")
+    print("  2. Restart Codex, open /hooks, and trust the Context Turbo hooks.")
     print("  3. Auto-compact threshold is now set in {}; optional tuning keys are in {}.".format(
         config_path, snippet
     ))
     print("     Recommended: experimental_compact_prompt_file = \"{}\"".format(dst))
     print("     and tool_output_token_limit = 6000.")
+    print("  4. Stats dashboard: http://127.0.0.1:8765/ (from the Codex plugin page,")
+    print("     or run: python3 \"{}/dashboard.py\" --open)".format(
+        os.path.dirname(os.path.abspath(__file__))
+    ))
     return 0
 
 

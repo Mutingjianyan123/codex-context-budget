@@ -10,7 +10,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as c  # noqa: E402
 
-CHECKLIST = """[Context Budget] 上下文刚被压缩。继续之前先做三件事：
+CHECKLIST = """[Context Turbo] 上下文刚被压缩。继续之前先做三件事：
 1. 核对关键事实（ID/路径/数值/URL/命名/约束）是否还在；缺了就按“指针”回查原文或落盘文件，不要猜。
 2. 用四行收敛状态：目标 / 已完成 / 待办 / 指针。
 3. 后续先 rg 取片段、大输出落盘；完成当前子任务后再 /compact。"""

@@ -1,4 +1,4 @@
-# Context Budget v0.3.3 — recommended Codex settings
+# Context Turbo v0.3.4 — recommended Codex settings
 # Merge into ~/.codex/config.toml (root keys must come BEFORE any [table]).
 # scripts/install.py updates model_auto_compact_token_limit (backup: config.toml.bak).
 # Adjust numbers to your model's window.
@@ -35,12 +35,15 @@ project_doc_max_bytes = 16384
 # realtime_summary_keep_chars = 160
 # updated_tool_output = false
 
-# ── Store dir (v0.3.3) ─────────────────────────────────────────
+# ── Store dir (v0.3.3; renamed key in v0.3.4) ──────────────────
 # 落盘/日志/状态目录（spill 原文、metrics.jsonl、events.jsonl、settings.json、
-# auto_compact_state.json）默认在 $CODEX_HOME/context-budget（通常在系统盘）。
+# auto_compact_state.json）默认在 $CODEX_HOME/context-turbo（通常在系统盘）。
 # 想放非系统盘：取消下一行注释改成你的目录，或运行 install.py --data-dir D:\\CodexContextBudget
-# （也可用环境变量 CONTEXT_BUDGET_DATA_DIR 临时覆盖；目录不存在会自动创建，无权限时回退默认目录）。
-# context_budget_data_dir = "D:/CodexContextBudget"
+# （也可用环境变量 CONTEXT_TURBO_DATA_DIR 临时覆盖，旧变量 CONTEXT_BUDGET_DATA_DIR 仍兼容；
+#   旧配置键 context_budget_data_dir 也仍会被读取。目录不存在会自动创建，无权限时回退默认目录）。
+# context_turbo_data_dir = "D:/CodexContextBudget"
+# 统计后台端口（默认 8765，仅本机 127.0.0.1；插件页的网站入口指向 http://127.0.0.1:8765/）
+# dashboard_port = 8765
 
 # ── Tool output ────────────────────────────────────────────────
 # 注意：PostToolUse hook 只记账、不截断工具输出；真正给工具输出封顶的是

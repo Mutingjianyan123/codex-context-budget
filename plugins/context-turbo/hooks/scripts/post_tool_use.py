@@ -64,7 +64,7 @@ def _build_summary(text, lines, chars, out_tok, spill_path, keep_chars):
     head = text[:keep] if keep else ""
     tail = text[-keep:] if keep and len(text) > keep else ""
     parts = [
-        "[Context Budget] 输出已落盘：{} 行 / {} 字符 / ~{} tokens。".format(lines, chars, out_tok),
+        "[Context Turbo] 输出已落盘：{} 行 / {} 字符 / ~{} tokens。".format(lines, chars, out_tok),
         "完整文件：{}".format(spill_path),
         "回查方式：按 path:line 读取片段，不要重读全文。",
     ]
