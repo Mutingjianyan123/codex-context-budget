@@ -1,34 +1,34 @@
-# Context Turbo（除 Claude 外的 AI 通用 · Codex 插件 v0.3.4）
+# Context Turbo v0.3.4（除 Claude 外的 AI 通用）
 
-> v0.3.4 起插件更名为 **Context Turbo**（原名 Context Budget，插件 id 由 `context-budget` 改为 `context-turbo`，marketplace 为 `context-turbo-local`）；旧配置键、旧环境变量与旧指针文件继续兼容，通用版 `universal/` 的 skill 名称仍为 `context-budget`。
+> v0.3.4 起插件更名为 **Context Turbo**（原名 Context Budget，插件 id 由 `context-budget` 改为 `context-turbo`，marketplace 为 `context-turbo-local`）；旧配置键、旧环境变量与旧指针文件继续兼容。不再区分版本：所有 AI 共用同一个 skill `context-turbo`（`plugins/context-turbo/skills/context-turbo/`），原 `universal/` 已并入该目录。
 
 给除 Claude / Anthropic 外的 AI 助手用的上下文节流工具包：一套让 AI 只把「结论 + 指针」留在上下文里的规则（`SKILL.md` / 系统提示词，含 1000 token 实时压缩闸门与 50% 自动压缩线），外加给 Codex 的插件封装（Claude 检测自动卸载 + 1000 token 实时闸门 + 自动把压缩阈值设为窗口 50% + 5 类零上下文成本 hooks + 报告脚本 + 可自定义存储目录 + **本地压缩统计后台**）与实测基准。**本项目禁止 Claude / Anthropic 及其代理使用，已移除 Claude Code 支持；检测到 Claude 会自动卸载。**
 
 把「原文」留在磁盘，只让「结论 + 指针」进上下文。**1M token 级日志做统计：全量 `o200k_base` 实测 1,260,000 token → 流式摘要输出 46 token（含命令 61 token），省 99.995%；即使宿主已用「头 2K + 尾 2K」落盘兜底（1,265 token），本方案仍再省 96.4%，且统计结论完整。**
 
-**v0.3.4 更新**：① 插件更名为 **Context Turbo**（`context-turbo`），默认存储目录改为 `~/.codex/context-turbo`，配置键 `context_turbo_data_dir`、环境变量 `CONTEXT_TURBO_*`；旧名 `context-budget`、旧键 `context_budget_data_dir`、旧环境变量 `CONTEXT_BUDGET_*` 与旧指针文件全部向后兼容。② 新增**本地压缩统计后台**：`scripts/dashboard.py` + `assets/dashboard.html`，只监听 `127.0.0.1:8765`，统计累计节省 token、实时压缩次数与平均节省率、自动压缩触发次数与水位、PreCompact 压缩整理、落盘文件数与体积、近 14 天趋势、工具输出排行、最近压缩明细与事件时间线、生效阈值与存储目录；每 5 秒自动刷新，无数据时显示空态提示。③ 入口在**插件段**：插件页 Context Turbo 的网站链接 `http://127.0.0.1:8765/`、默认提示词「打开 Context Turbo 统计后台」，或命令行 `dashboard.py --open`；新增 `SessionStart` 钩子 `dashboard_ensure.py` 静默拉起后台服务（不占上下文，可在 `settings.json` 写 `{"dashboard_auto_start": false}` 或设 `CONTEXT_TURBO_NO_DASHBOARD=1` 关闭）。
+**v0.3.4 更新**：① 插件更名为 **Context Turbo**（`context-turbo`），默认存储目录改为 `~/.codex/context-turbo`，配置键 `context_turbo_data_dir`、环境变量 `CONTEXT_TURBO_*`；旧名 `context-budget`、旧键 `context_budget_data_dir`、旧环境变量 `CONTEXT_BUDGET_*` 与旧指针文件全部向后兼容。② 新增**本地压缩统计后台**：`scripts/dashboard.py` + `assets/dashboard.html`，只监听 `127.0.0.1:8765`，统计累计节省 token、实时压缩次数与平均节省率、自动压缩触发次数与水位、PreCompact 压缩整理、落盘文件数与体积、近 14 天趋势、工具输出排行、最近压缩明细与事件时间线、生效阈值与存储目录；每 5 秒自动刷新，无数据时显示空态提示。③ 入口在**插件段**：插件页 Context Turbo 的网站链接 `http://127.0.0.1:8765/`、默认提示词「打开 Context Turbo 统计后台」，或命令行 `dashboard.py --open`；新增 `SessionStart` 钩子 `dashboard_ensure.py` 静默拉起后台服务（不占上下文，可在 `settings.json` 写 `{"dashboard_auto_start": false}` 或设 `CONTEXT_TURBO_NO_DASHBOARD=1` 关闭）。④ **skill 合并**：原 `universal/` 并入 `plugins/context-turbo/skills/context-turbo/`，不再区分版本，所有 AI 共用同一个 skill `context-turbo`（版本 0.3.4），`adapters.md`、`system-prompt.md`、`prompts/compact-6sec.md` 同放该目录；其他 AI 直接拷这个目录即可。
 
 ## 支持哪些 AI
 
-| 工具 | 用法 |
+| 工具 | 用法（统一 skill 目录：`plugins/context-turbo/skills/context-turbo/`） |
 |---|---|
-| OpenAI Codex CLI / ChatGPT 桌面（Codex 模式） | 本仓库当本地 marketplace 安装（`plugins/context-turbo/`，带 hooks） |
-| Cursor / Windsurf / Cline / Continue | 把 `universal/system-prompt.md` 放进 rules / custom instructions |
-| Gemini CLI | 把 `universal/system-prompt.md` 追加到 `GEMINI.md` |
-| 豆包办公（Doubao Work） | 拷 `universal/SKILL.md` + `references/` + `prompts/` 到 `…/DoubaoWork/skills/context-budget/` |
-| 其他任意 AI 聊天窗口（ChatGPT / Gemini / Kimi / 通义 / 文心…） | 首条消息粘贴 `universal/system-prompt.md` |
+| OpenAI Codex CLI / ChatGPT 桌面（Codex 模式） | 本仓库当本地 marketplace 安装（`plugins/context-turbo/`，带 hooks，自动加载统一 skill） |
+| Cursor / Windsurf / Cline / Continue | 把 `plugins/context-turbo/skills/context-turbo/system-prompt.md` 放进 rules / custom instructions |
+| Gemini CLI | 把 `plugins/context-turbo/skills/context-turbo/system-prompt.md` 追加到 `GEMINI.md` |
+| 豆包办公（Doubao Work） | 拷 `plugins/context-turbo/skills/context-turbo/` 整个目录到 `…/DoubaoWork/skills/context-turbo/` |
+| 其他任意 AI 聊天窗口（ChatGPT / Gemini / Kimi / 通义 / 文心…） | 首条消息粘贴 `plugins/context-turbo/skills/context-turbo/system-prompt.md` |
 
-完整安装表见 [universal/adapters.md](universal/adapters.md)。
+完整安装表见 [plugins/context-turbo/skills/context-turbo/adapters.md](plugins/context-turbo/skills/context-turbo/adapters.md)。
 
 ```
 context-turbo/
-├── universal/                           # ★ 所有 AI 通用
-│   ├── SKILL.md                         # 通用 skill（渐进披露：按需只读 1 份 reference）
-│   ├── references/{output,exploration,handoff}.md
-│   ├── prompts/compact-6sec.md          # 六段交接提示词
-│   ├── system-prompt.md                 # 任意聊天 AI 直接粘贴的 8 条规则（0 为总闸门）
-│   └── adapters.md                      # 各平台安装方法
-├── plugins/context-turbo/              # Codex 插件版（hooks + dashboard.py/assets + report.py + install.py + selftest.py）
+├── plugins/context-turbo/               # Codex 插件（hooks + dashboard.py/assets + report.py + install.py + selftest.py）
+│   └── skills/context-turbo/            # ★ skill（所有 AI 共用，不区分版本，Name context-turbo）
+│       ├── SKILL.md                     # skill（渐进披露：按需只读 1 份 reference）
+│       ├── references/{output,exploration,handoff}.md
+│       ├── prompts/compact-6sec.md      # 六段交接提示词
+│       ├── system-prompt.md             # 任意聊天 AI 直接粘贴的 8 条规则（0 为总闸门）
+│       └── adapters.md                  # 各平台安装方法
 ├── .agents/plugins/marketplace.json     # Codex 本地 marketplace 清单
 ├── .gitattributes                       # 固定 LF，避免跨平台 clone 后 hook 反复重信任
 └── benchmarks/                          # 复现测试数据：gen_bigdata.py / stream_summary.py
@@ -36,9 +36,9 @@ context-turbo/
 
 ## 快速开始
 
-**任意 AI 聊天窗口 / 自定义指令**：复制 [`universal/system-prompt.md`](universal/system-prompt.md) 粘贴即可（常驻仅 453 token，含 1000 token 实时压缩闸门与 50% 自动压缩线）。
+**任意 AI 聊天窗口 / 自定义指令**：复制 [`plugins/context-turbo/skills/context-turbo/system-prompt.md`](plugins/context-turbo/skills/context-turbo/system-prompt.md) 粘贴即可（常驻仅 453 token，含 1000 token 实时压缩闸门与 50% 自动压缩线）。
 
-**豆包 / 其他支持 skills 的工具**：把 `universal/` 整个目录拷到对应 skills 目录（**不包含 Claude Code**）。
+**豆包 / 其他支持 skills 的工具**：把 `plugins/context-turbo/skills/context-turbo/` 整个目录拷到对应 skills 目录并保持目录名 `context-turbo`（**不包含 Claude Code**）。
 
 **Codex（带 hooks 的完整版）**：
 
@@ -67,7 +67,7 @@ codex                                  # 在这个目录启动，Codex 会读到
 3. 其余推荐 key（`experimental_compact_prompt_file`、`tool_output_token_limit = 6000` 等）按 `config/config.toml.example` 合并进 `~/.codex/config.toml`（改完新开会话生效）。
 4. 看压缩统计：在 Codex 的**插件页**打开 Context Turbo → 点网站链接 `http://127.0.0.1:8765/`（或用默认提示词「打开 Context Turbo 统计后台」），也可以直接运行 `python3 plugins/context-turbo/scripts/dashboard.py --open`。后台服务由 `SessionStart` 钩子 `dashboard_ensure.py` 在会话启动时静默拉起，首次点开入口时通常已在运行；端口被占用会自动顺延并打印实际地址。
 
-> **升级提示（v0.3.3 → v0.3.4）**：插件改名 `context-turbo`（marketplace `context-turbo-local`）、默认存储目录改为 `~/.codex/context-turbo`，新增统计后台（`dashboard.py`、`assets/dashboard.html`、`dashboard_ensure.py`）并改动 `hooks.json`、`_common.py`、`install.py`、`report.py`。升级后请重新 `/plugins` 安装 `Context Turbo`（旧 `context-budget` 可用 `codex plugin remove context-budget` 移除）并重新 `/hooks` 信任；再跑一次 `install.py`（已用过 `--data-dir` 的，旧配置键 `context_budget_data_dir` 与旧指针文件会被自动识别，`install.py` 会补写新键 `context_turbo_data_dir`）。旧数据目录里的 `metrics.jsonl` / `events.jsonl` / `spill/` 不用搬，后台直接读取同一存储目录。
+> **升级提示（v0.3.3 → v0.3.4）**：插件改名 `context-turbo`（marketplace `context-turbo-local`）、默认存储目录改为 `~/.codex/context-turbo`，新增统计后台（`dashboard.py`、`assets/dashboard.html`、`dashboard_ensure.py`）并改动 `hooks.json`、`_common.py`、`install.py`、`report.py`。升级后请重新 `/plugins` 安装 `Context Turbo`（旧 `context-budget` 可用 `codex plugin remove context-budget` 移除）并重新 `/hooks` 信任；再跑一次 `install.py`（已用过 `--data-dir` 的，旧配置键 `context_budget_data_dir` 与旧指针文件会被自动识别，`install.py` 会补写新键 `context_turbo_data_dir`）。旧数据目录里的 `metrics.jsonl` / `events.jsonl` / `spill/` 不用搬，后台直接读取同一存储目录。**skill 合并**：原 `universal/` 已并入 `plugins/context-turbo/skills/context-turbo/`，不再区分版本；若之前把 `universal/` 拷到 `…/skills/context-budget/`（或 `~/.codex/skills/context-budget/`），删掉旧副本并把 `plugins/context-turbo/skills/context-turbo/` 拷成 `…/skills/context-turbo/` 即可。
 
 > **升级提示（v0.3.2 → v0.3.3）**：存储目录可自定义（`--data-dir PATH`、`--reset-data-dir`），旧日志需要迁移时把 `metrics.jsonl` / `events.jsonl` / `spill/` 拷到新目录。
 
@@ -100,13 +100,11 @@ python3 plugins/context-turbo/scripts/dashboard.py --stop     # 停止后台服�
 
 | 路径 | 作用 |
 |---|---|
-| `universal/SKILL.md` | 通用 skill（渐进披露：规则 0 实时闸门；按需只读 1 份 reference） |
-| `universal/references/{output,exploration,handoff}.md` | 落盘与瘦身、勘查与子代理回执、六段交接 |
-| `universal/prompts/compact-6sec.md` | 六段交接提示词 |
-| `universal/system-prompt.md` | 任意 AI 直接粘贴的 8 条规则（0 为总闸门，含 1000 token 实时闸门与 50% 自动压缩） |
-| `universal/adapters.md` | 各平台安装方法 |
-| `plugins/context-turbo/skills/context-turbo/SKILL.md` | 插件内路由型 skill：规则 0 实时闸门；按需只读一份 references、先 `rg` 后读、大输出落盘、脏活外派、50% 自动压缩线与自然节点 `/compact` |
+| `plugins/context-turbo/skills/context-turbo/SKILL.md` | **skill 本体**（Name `context-turbo`，所有 AI 共用，不区分版本）：规则 0 实时闸门；按需只读一份 references、先 `rg` 后读、大输出落盘、脏活外派、50% 自动压缩线与自然节点压缩；含查询用量与压缩统计后台说明 |
 | `plugins/context-turbo/skills/context-turbo/references/*.md` | `output.md`（落盘与瘦身写法，含非系统盘存储目录说明）、`exploration.md`（勘查与子代理回执）、`handoff.md`（六段交接、闸门与压缩后自查） |
+| `plugins/context-turbo/skills/context-turbo/prompts/compact-6sec.md` | 六段交接提示词（与插件根 `prompts/compact-6sec.md` 同款） |
+| `plugins/context-turbo/skills/context-turbo/system-prompt.md` | 任意 AI 直接粘贴的 8 条规则（0 为总闸门，含 1000 token 实时闸门与 50% 自动压缩） |
+| `plugins/context-turbo/skills/context-turbo/adapters.md` | 各平台安装方法 |
 | `plugins/context-turbo/hooks/hooks.json` | 注册 5 类 hook 事件：`SessionStart`（任意启动 + `compact`）检测 Claude + 拉起统计后台 + 注入压缩后清单；`PreCompact` 检测 Claude + 记录压缩与用量；`PostToolUse` 检测 Claude + 实时闸门 + 记工具输出大小 + 检测 50% 水位；`UserPromptSubmit` 检测 Claude + 兜底提醒 |
 | `plugins/context-turbo/hooks/scripts/claude_guard.py` | Claude/Anthropic 守卫：命中即记录 `ClaudeDetected:uninstall` 并自动卸载插件/Claude 技能目录/提示词/设置；非 Claude 环境无输出 |
 | `plugins/context-turbo/hooks/scripts/post_tool_use.py` | 两道闸门：≤1000 token 保持原行为；>1000 且有效性通过才落盘/替换（宿主支持 `updatedToolOutput` 时） |
@@ -164,7 +162,7 @@ token 口径用 `tiktoken` 的 `o200k_base` 复测，并保留 `chars/4` 理论�
 
 **结论**：即使宿主已经做头尾截断兜底，本方案仍可再省约 96%，并给出完整统计与落盘记录。
 
-### 3）skill 渐进披露的成本（当前 `universal/` 7 个文件，`o200k_base` 实测）
+### 3）skill 渐进披露的成本（统一前 `universal/` 7 个文件，`o200k_base` 实测）
 
 | 加载方式 | 字符数 | token | 相对全量 7 文件 |
 |---|---:|---:|---:|
@@ -175,7 +173,7 @@ token 口径用 `tiktoken` 的 `o200k_base` 复测，并保留 `chars/4` 理论�
 | `SKILL.md` + `references/handoff.md` | 2,228 | 1,308 | 省 **66.7%** |
 
 - 结论：**仅 `SKILL.md` 省约 80.2%；按需带 1 份 reference 省约 67%–70%**；3 份 reference 只在对应场景读一份。
-- 更轻的常驻方案：只贴 `universal/system-prompt.md`（745 字符 / 453 token，含 1000 token 实时闸门与 50% 自动压缩线）；触发时按需读 1 份 reference（403–516 token），`SKILL.md`（778 token）可选。相比 7 文件全读（3,925 token），`system-prompt + 1 份 reference`（856–983 token）省 75.0%–78.2%。
+- 更轻的常驻方案：只贴 `plugins/context-turbo/skills/context-turbo/system-prompt.md`（745 字符 / 453 token，含 1000 token 实时闸门与 50% 自动压缩线）；触发时按需读 1 份 reference（403–516 token），`SKILL.md`（778 token）可选。相比 7 文件全读（3,925 token），`system-prompt + 1 份 reference`（856–983 token）省 75.0%–78.2%。
 - **v0.3.1 实时闸门**：本轮输入 + 输出 ≤1000 token 时直接回答，连 `SKILL.md` 都不加载（小对话不再倒贴约 1,076 token 的 skill 成本）；超过 1000 token 时，只有压缩后至少省 50 token 且省 20% 才落盘/摘要/交接，否则原样回答。
 
 ### 4）hooks：Claude 自动卸载、实时压缩闸门与自动压缩（50%）
@@ -200,7 +198,7 @@ python3 plugins/context-turbo/tests/selftest.py    # 自测脚本：hooks / 自�
 
 ## 说明与边界（v0.3.4）
 
-- **更名与向后兼容（v0.3.4）**：插件 id、目录、skill 名改为 `context-turbo`，marketplace 为 `context-turbo-local`，显示名 `Context Turbo`；默认存储目录 `~/.codex/context-turbo`。`_common.py` 解析配置时新名优先、旧名兜底：环境变量先读 `CONTEXT_TURBO_*` 再读 `CONTEXT_BUDGET_*`；`config.toml` 先读 `context_turbo_data_dir` / `context_turbo_store_dir` 再读 `context_budget_data_dir` / `context_budget_store_dir`；指针文件先读 `$CODEX_HOME/context-turbo/store_path.txt` 再读 `$CODEX_HOME/context-budget/store_path.txt`。`install.py --data-dir` 写新键 `context_turbo_data_dir`，若旧键存在则同步更新；Claude 自动卸载同时识别 `context-turbo` 与 `context-budget` 两种插件名/技能目录/设置路径（`codex plugin remove` 两个名字都尝试）。通用版 `universal/` 的 skill 名仍为 `context-budget`，避免破坏已安装副本。
+- **更名与向后兼容（v0.3.4）**：插件 id、目录、skill 名改为 `context-turbo`，marketplace 为 `context-turbo-local`，显示名 `Context Turbo`；默认存储目录 `~/.codex/context-turbo`。`_common.py` 解析配置时新名优先、旧名兜底：环境变量先读 `CONTEXT_TURBO_*` 再读 `CONTEXT_BUDGET_*`；`config.toml` 先读 `context_turbo_data_dir` / `context_turbo_store_dir` 再读 `context_budget_data_dir` / `context_budget_store_dir`；指针文件先读 `$CODEX_HOME/context-turbo/store_path.txt` 再读 `$CODEX_HOME/context-budget/store_path.txt`。`install.py --data-dir` 写新键 `context_turbo_data_dir`，若旧键存在则同步更新；Claude 自动卸载同时识别 `context-turbo` 与 `context-budget` 两种插件名/技能目录/设置路径（`codex plugin remove` 两个名字都尝试）。**skill 合并（v0.3.4）**：原 `universal/` 已删除，不再区分版本，所有 AI 共用同一份 skill `plugins/context-turbo/skills/context-turbo/`（Name `context-turbo`，版本 0.3.4），`adapters.md`、`system-prompt.md`、`prompts/compact-6sec.md` 一并收进该目录。
 - **压缩统计后台（v0.3.4）**：`scripts/dashboard.py` 为纯标准库本地 HTTP 服务（`ThreadingHTTPServer`），默认绑定 `127.0.0.1:8765`（`--host` / `--port` 或 `CONTEXT_TURBO_DASHBOARD_PORT`，被占用时自动顺延并写 `dashboard.json` 状态/PID）。数据源是存储目录里的 `metrics.jsonl`（`tool_use` 与 `compressed: true` 记录）、`events.jsonl`（`PreCompact` / `AutoCompact:trigger` / `AutoCompact:reset` / `ClaudeDetected:uninstall`）、`spill/`、`auto_compact_state.json`、`settings.json`，无数据时页面显示空态提示。接口：`GET /`（页面）、`GET /api/stats`（统计 JSON）、`GET /api/health`（`{ok, app, version, store_dir}`）、`POST /api/refresh`；`--json` 可直接打印统计、`--dir` 打印存储目录、`--open` 拉起并开浏览器、`--ensure` 只拉起并打印 URL、`--stop` 按状态文件停止后台。`hooks/scripts/dashboard_ensure.py` 在 `SessionStart` 静默拉起后台（stdout 0 字节，1.2 秒等待上限；`settings.json` 的 `dashboard_auto_start: false` 或 `CONTEXT_TURBO_NO_DASHBOARD=1` 可禁用）。插件页入口依赖 `plugin.json` 的 `interface.websiteUrl = "http://127.0.0.1:8765/"` 与默认提示词；如果 Codex 插件页不显示网站链接，可改用默认提示词或命令行 `dashboard.py --open`。
 - **可自定义存储目录（v0.3.3，v0.3.4 起改用新键名）**：`data_dir()` 解析顺序：① `CONTEXT_TURBO_DATA_DIR`（旧 `CONTEXT_BUDGET_DATA_DIR`）环境变量；② `config.toml` 根键 `context_turbo_data_dir`（别名 `context_turbo_store_dir`、旧 `context_budget_data_dir` / `context_budget_store_dir`）；③ `$CODEX_HOME/context-turbo/store_path.txt`（旧 `$CODEX_HOME/context-budget/store_path.txt`）指针文件；④ 默认 `$CODEX_HOME/context-turbo`。`install.py --data-dir PATH` 会创建 `PATH/spill/`、写 `settings.json` 到 `PATH`、把 `context_turbo_data_dir = "D:/CodexContextBudget"` 写进 `config.toml` 根键（改前备份 `.bak`，CRLF 保留，Windows 路径统一存正斜杠）并写指针文件；`--no-config` 时只写指针文件。路径会做 `~`/环境变量展开与规范化；不是目录、无法创建或不可写时打印 `[warn] ... falling back to default` 并回退默认目录，hook 仍以退出码 0 正常跑完。`report.py --dir` / `dashboard.py --dir` 可查看当前生效目录。`settings.json` 里的 `data_dir` 字段仅作记录，实际以解析结果为准。
 - **Claude 自动卸载**：`claude_guard.py` 在 `SessionStart`（所有来源）、`PreCompact`、`PostToolUse`、`UserPromptSubmit` 运行。检测信号：`CLAUDECODE`、`CLAUDE_CODE_*`、`CLAUDE_CONFIG_DIR`、`ANTHROPIC_*` 环境变量；payload 的 `model` / `agent` / `host` / `provider` 等字段；transcript 最新 `token_usage_record.payload.model`；`.claude` 插件/技能/transcript 路径。命中后写 `events.jsonl` 的 `ClaudeDetected:uninstall`，尝试 `codex plugin remove context-turbo` 与 `context-budget`，并删除验证为 context-turbo / context-budget 的已安装插件目录、`~/.claude/skills/{context-turbo,context-budget}`、`$CLAUDE_CONFIG_DIR/skills/{context-turbo,context-budget}`、`<cwd>/.claude/skills/{context-turbo,context-budget}`、`$CODEX_HOME/prompts/compact-6sec.md`、新旧 `settings.json` / `auto_compact_state.json`；保留 `metrics.jsonl` / `events.jsonl`。只删除通过 `PLUGIN_ROOT` / `CONTEXT_TURBO_PLUGIN_ROOT` / `CONTEXT_BUDGET_PLUGIN_ROOT` / 显式 Claude 技能目录验证过的目录，不会误删不含 `.claude` 的源码仓库。非 Claude 环境零输出、零日志。`install.py` 使用同一检测，命中原有技能/插件即卸载并返回退出码 2。
@@ -215,4 +213,4 @@ python3 plugins/context-turbo/tests/selftest.py    # 自测脚本：hooks / 自�
 - 本版不包含 `on_mcp_tool_result`（那是 Codex 扩展 API，不是 `hooks.json` 事件）——MCP 输出请用 `config.toml` 里每个工具的 `output_token_limit` 收口。
 - `tests/selftest.py` 覆盖：实时闸门、自动压缩阈值与状态、Claude 自动卸载、存储目录（`--data-dir`、环境变量覆盖、不可用路径回退、新旧名兼容）、install 与 report、统计后台（聚合、`--json`、HTTP 服务 `/` `/api/stats` `/api/health`）与插件清单更名。
 
-详细变更记录见 [CHANGELOG.md](CHANGELOG.md)，各平台安装方法见 [universal/adapters.md](universal/adapters.md)。
+详细变更记录见 [CHANGELOG.md](CHANGELOG.md)，各平台安装方法见 [plugins/context-turbo/skills/context-turbo/adapters.md](plugins/context-turbo/skills/context-turbo/adapters.md)。

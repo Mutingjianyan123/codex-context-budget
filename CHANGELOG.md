@@ -2,7 +2,7 @@
 
 ## v0.3.4 — 2026-12-26
 
-小更新：新增本地「压缩统计后台」（入口在插件段），插件更名为 **Context Turbo**（`context-turbo`）。
+小更新：新增本地「压缩统计后台」（入口在插件段），插件更名为 **Context Turbo**（`context-turbo`），skill 合并为唯一一个 `context-turbo`（不再区分版本）。
 
 ### Added
 - **`scripts/dashboard.py`（本地压缩统计后台，stdlib only）**：聚合存储目录下的 `metrics.jsonl`、`events.jsonl`、`spill/`、`auto_compact_state.json`、`settings.json`，提供统计 JSON 与本地 HTTP 服务。默认只监听 `127.0.0.1:8765`（`--host` / `--port` 或 `CONTEXT_TURBO_DASHBOARD_PORT`，被占用自动顺延），路由 `/`（页面）、`/api/stats`（统计）、`/api/health`（健康检查）、`/api/refresh`（立即重算）。CLI：`--open`（拉起后台并开浏览器）、`--ensure`（只拉起并打印 URL）、`--daemon`（后台守护，状态/PID 写 `dashboard.json`）、`--stop`、`--json`（直接打印统计）、`--dir`（打印存储目录）。统计口径：累计节省 tokens、实时压缩次数 / 平均节省率 / 压缩前后 token、自动压缩触发次数 / 最高水位 / 当前会话水位、PreCompact 压缩整理次数与平均水位、落盘文件数与体积、近 14 天逐日趋势、工具输出 TOP 10 排行、最近 12 条压缩明细、最近 20 条事件时间线、生效阈值与存储信息；无数据时返回空态结构。
@@ -17,11 +17,13 @@
 - 默认存储目录 `$CODEX_HOME/context-budget` → `$CODEX_HOME/context-turbo`；`install.py --data-dir` 写新键 `context_turbo_data_dir`（旧键存在时同步更新），`--reset-data-dir` 同时清理新旧指针文件；打印的安装指引更新为 `codex plugin add context-turbo@context-turbo-local` 并增加统计后台地址与 `dashboard.py --open` 提示。
 - `hooks.json`：`SessionStart` 第一组新增 `dashboard_ensure.py`；statusMessage 统一为 `Context Turbo:`。hook 消息与日志前缀（`auto_compact_guard.py`、`post_tool_use.py`、`post_compact_guard.py`、`claude_guard.py`、`report.py`）统一改为 `Context Turbo` / `[context-turbo]`。
 - `config/config.toml.example`：标题改为 Context Turbo v0.3.4，存储目录示例改用 `context_turbo_data_dir` 并注明旧键兼容，新增 `# dashboard_port = 8765` 说明。
-- 文档同步：`README.md`（标题、v0.3.4 更新段、目录树、包内容表、快速开始、统计后台用法、升级提示 v0.3.3→v0.3.4、说明与边界）、`skills/context-turbo/SKILL.md`（新名 + 后台统计章节）、`skills/context-turbo/references/output.md`、`universal/*` 的存储目录与脚本路径引用更新；通用版 `universal/` 的 skill 名称保持 `context-budget` 不变。
+- **skill 合并（不再区分版本）**：删除仓库根 `universal/`，所有 AI 共用唯一一个 skill `context-turbo`（`plugins/context-turbo/skills/context-turbo/`，frontmatter `name: context-turbo`，版本 0.3.4）。`SKILL.md` 合并两版规则：规则 2 同时兼容 `.codex/tmp/ctx` / `.tmp/ctx` / `%TEMP%/ctx` 与插件存储目录（`context_turbo_data_dir` 优先、旧键兼容），规则 5/6 兼容 `/compact` 与通用 AI，保留查询用量与压缩统计后台章节；`references/output.md`、`references/handoff.md` 取两版并集（`references/exploration.md` 两版相同）；新增 `prompts/compact-6sec.md`、`system-prompt.md`（第 0 条改为不加载 `context-turbo` skill）、`adapters.md`（路径统一指向 `plugins/context-turbo/skills/context-turbo/`，豆包安装改为拷该目录到 `…/DoubaoWork/skills/context-turbo/`，Cursor 规则名 `context-turbo.mdc`，保留 Claude/Anthropic 禁用说明）。
+- 文档同步：`README.md`（标题、v0.3.4 更新段、目录树、包内容表、快速开始、统计后台用法、升级提示 v0.3.3→v0.3.4、说明与边界）、`skills/context-turbo/SKILL.md`（新名 + 后台统计章节 + 两版合并）、`skills/context-turbo/references/{output,handoff}.md`、`system-prompt.md`、`adapters.md`。
 
 ### 更新原因
 - 用户希望看到插件每次压缩到底省了多少、压缩了几次、自动压缩在什么水位触发、落盘占了多少空间，需要一个集中查看的后台，且入口放在 Codex 的插件页（插件段）。
 - 原插件名 Context Budget 容易和系统「预算」概念混淆，更名为 Context Turbo 以突出「加速/节流」定位，同时保留全部旧配置、旧环境变量与旧存储目录的兼容，避免升级后丢数据或失效。
+- 通用版此前仍叫 `context-budget`、与插件内 skill 分成两份维护，名称不一致且易出现两份规则漂移；合并为同一份 `context-turbo` skill 后，Codex 插件与其他 AI 共用同一套规则与文档，不再重复维护。
 
 ## v0.3.3 — 2026-12-25
 

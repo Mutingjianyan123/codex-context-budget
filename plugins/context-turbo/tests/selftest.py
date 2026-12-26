@@ -538,7 +538,8 @@ def main():
     )
 
     # Claude Code support removed from docs + guard registered in 4 hook event groups
-    adapters_text = read_text(os.path.join(repo_root, "universal", "adapters.md"))
+    unified_skill_dir = os.path.join(repo_root, "plugins", "context-turbo", "skills", "context-turbo")
+    adapters_text = read_text(os.path.join(unified_skill_dir, "adapters.md"))
     root_readme = read_text(os.path.join(repo_root, "README.md"))
     hooks_obj = json.loads(read_text(os.path.join(PLUGIN_ROOT, "hooks", "hooks.json")))
     guard_events = []
@@ -553,6 +554,26 @@ def main():
         "| **Claude Code** |" not in adapters_text
         and "| Claude Code |" not in root_readme
         and "Claude / Anthropic 不适用" in adapters_text,
+    )
+    unified_skill_files = [
+        "SKILL.md",
+        "system-prompt.md",
+        "adapters.md",
+        os.path.join("references", "output.md"),
+        os.path.join("references", "exploration.md"),
+        os.path.join("references", "handoff.md"),
+        os.path.join("prompts", "compact-6sec.md"),
+    ]
+    check(
+        "universal/ merged into unified context-turbo skill",
+        not os.path.exists(os.path.join(repo_root, "universal"))
+        and all(os.path.isfile(os.path.join(unified_skill_dir, rel)) for rel in unified_skill_files)
+        and "name: context-turbo" in read_text(os.path.join(unified_skill_dir, "SKILL.md"))
+        and "](universal/" not in root_readme,
+        "universal_exists={} missing={}".format(
+            os.path.exists(os.path.join(repo_root, "universal")),
+            [rel for rel in unified_skill_files if not os.path.isfile(os.path.join(unified_skill_dir, rel))],
+        ),
     )
     check(
         "claude guard registered in 4 hook event groups",

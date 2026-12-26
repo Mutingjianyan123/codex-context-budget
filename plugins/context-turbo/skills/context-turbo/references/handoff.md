@@ -1,23 +1,23 @@
-# 六段交接（`/compact` 前后）
+# 六段交接（压缩 / 摘要前后）
 
 ## 什么时候压
 
 - **实时闸门**：本轮输入 + 输出 ≤ 1000 token 时不写交接摘要；超过 1000 token 时，只有交接摘要至少省 50 token 且省 20% 才写，否则按原文回答；
 - 完成一个子任务、或准备切换到下一个子任务之前；
 - 跑完一轮大测试 / 大范围搜索之后；
-- 上下文用量达到窗口的 50%（v0.3 自动压缩线，`install.py` 已写入 `model_auto_compact_token_limit`）时；
-- 上下文用量明显上升（`/status` 看上下文统计，或状态栏 `context-remaining` 掉到一半以下）；
+- 上下文用量达到窗口的 50%（自动压缩线：Codex 插件由 `install.py` 写入 `model_auto_compact_token_limit`，其他 AI 按本规则主动执行）时；
+- 上下文用量明显上升（Codex 看 `/status` 或状态栏 `context-remaining`，其他 AI 看当前上下文占用）时；
 - **不要**等自动压缩在任务中途触发——它会替你做摘要，但未必保留你要的实体。
 
 ## 压缩时写的六段（≤800 字，只写结论）
 
 ```text
-【目标】当前任务一句话 + 验收标准
-【已完成】编号清单，只写结果
-【关键事实】ID / 路径 / 数值 / URL / 命名 / 约束，逐字保留，不改写
-【已否决】试过但失败的路 + 原因（防止重试）
-【待办】剩余步骤 + 下一步动作
-【指针】落盘文件路径 / 可回查的搜索词
+1. 目标：一句话说清当前任务要交付什么。
+2. 已完成：列出已落地的改动/结论（带 path:line 或文件路径）。
+3. 关键事实：后续会反复用到的实体（ID、URL、路径、版本号、命令、约定）。丢了最贵，逐条列。
+4. 已否决：试过但走不通的方案，各带一句原因（避免重复踩坑）。
+5. 待办：下一步 1–5 条，按优先级排。
+6. 指针：要继续时先读哪个文件 / 哪段日志 / 哪条命令（路径 + 行号范围）。
 ```
 
 ## 压缩后立刻自查
@@ -28,7 +28,6 @@
 
 ## 配套提示词
 
-插件自带同款六段提示词：`prompts/compact-6sec.md`。
-它也会被 `scripts/install.py` 复制到 `~/.codex/prompts/compact-6sec.md`；该脚本同时把
-`model_auto_compact_token_limit` 设为窗口的 50%。手动配置时设置
-`experimental_compact_prompt_file = "~/.codex/prompts/compact-6sec.md"`。
+同目录下 `prompts/compact-6sec.md` 就是六段提示词（Codex 插件根 `prompts/compact-6sec.md` 同款）。
+- Codex：`scripts/install.py` 会复制到 `~/.codex/prompts/compact-6sec.md` 并把 `model_auto_compact_token_limit` 设为窗口 50%；手动配置时设 `experimental_compact_prompt_file = "~/.codex/prompts/compact-6sec.md"`。
+- 其他 AI：要求它「按 compact-6sec.md 的六段格式总结」，或把这份提示词贴进自定义指令。
