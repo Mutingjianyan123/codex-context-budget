@@ -1,0 +1,29 @@
+name: sync-v034
+on:
+  push:
+    paths:
+      - '.github/workflows/sync-v034.yml'
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply v0.3.4 snapshot
+        run: |
+          set -e
+          if [ ! -f .github/workflows/sync-v034.yml ]; then echo "workflow removed, skip"; exit 0; fi
+          curl -fsSL -o /tmp/snap.zip "https://aka.doubaocdn.com/s/y9NPEwzosV"
+          rm -rf /tmp/snap && mkdir -p /tmp/snap
+          unzip -q /tmp/snap.zip -d /tmp/snap
+          rm -rf plugins/context-budget plugins/context-turbo
+          cp -a /tmp/snap/. ./
+          for f in .gitattributes .gitignore LICENSE; do [ -f "$f" ] && sed -i 's/\r$//' "$f"; done
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "no changes"; else
+            git commit -m "feat: 更名 Context Turbo 并新增本地压缩统计后台 (v0.3.4)" -m "更新内容：插件更名为 context-turbo（marketplace: context-turbo-local），默认存储目录改为 ~/.codex/context-turbo，配置键 context_turbo_data_dir、环境变量 CONTEXT_TURBO_*；新增本地压缩统计后台 scripts/dashboard.py、assets/dashboard.html 与 SessionStart 钩子 dashboard_ensure.py，插件页入口为 websiteUrl 与默认提示词；文档同步，旧插件名、旧配置键、旧环境变量与旧指针文件向后兼容。\n\n更新原因：需要一个集中查看压缩效果（节省 token、压缩次数、自动压缩水位、落盘占用）的后台并放在插件页入口；原名 Context Budget 易与预算概念混淆，更名为 Context Turbo 突出加速/节流定位，保留旧配置兼容避免升级丢数据。"
+            git push
+          fi
